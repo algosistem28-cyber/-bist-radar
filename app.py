@@ -24,14 +24,19 @@ footer,
 [data-testid="stStatusWidget"],
 [data-testid="manage-app-button"],
 .stDeployButton,
-.viewerBadge_container__1QSob,
-.styles_viewerBadge__1yB5_,
+iframe[title="streamlit_app_badge"],
+iframe[title*="badge"],
+iframe[src*="badge"],
 div[class*="viewerBadge"],
-div[class*="StatusWidget"] {
+div[class*="StatusWidget"],
+div[class*="app-badge"],
+a[href*="streamlit.io"] {
     display: none !important;
     visibility: hidden !important;
     height: 0px !important;
+    width: 0px !important;
     opacity: 0 !important;
+    pointer-events: none !important;
 }
 
 .stApp {
@@ -94,7 +99,6 @@ div[role="radiogroup"] label {
 TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
 TV_GLOBAL_URL = "".join(["https://", "scanner.", "tradingview.", "com/global/scan"])
 TV_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-TG_AKD_URL = "".join(["https://", "t.me/", "ucretsizderinlikbot"])
 
 def hacim_formatla(tl_hacim):
     if tl_hacim is None or tl_hacim <= 0:
@@ -761,19 +765,17 @@ with sol_panel:
                 kart_html = f'<div class="fav-card"><div style="display:flex;justify-content:space-between;align-items:center;"><div><span style="font-size:18px;font-weight:800;color:#fbbf24;">⭐ #{hisse}</span><span style="font-size:16px;font-weight:700;margin-left:6px;">{fiyat:.2f} TL</span>{devre_etiketi}</div><span class="{deg_renk}">{arti}%{degisim:.2f}</span></div><div style="margin-top:5px;"><span class="metric-pill">🤖 AI: <b>{ai_puan}/100</b></span><span class="metric-pill">🧭 VWAP: <b>{vwap:.2f}</b></span><span class="metric-pill">🛑 STOP: <span class="red-highlight">{stop:.2f}</span></span></div><div style="margin-top:5px;font-size:12px;color:#94a3b8;">📊 Hacim: <span class="green-highlight">{hacim_formatla(lot * fiyat)}</span> • <b>{rel_hacim:.2f}X</b></div></div>'
                 st.markdown(kart_html, unsafe_allow_html=True)
 
-                fb1, fb2, fb3, fb4 = st.columns([2, 1, 1, 1])
+                fb1, fb2, fb3 = st.columns([2, 1, 1])
                 with fb1:
                     if st.button("🤖 Analiz", key=f"fav_btn_{hisse}", use_container_width=True):
                         st.session_state.secili_veri = d
                 with fb2:
-                    st.link_button("📊 AKD", TG_AKD_URL, use_container_width=True)
-                with fb3:
                     if st.button("🔔", key=f"fav_al_{hisse}", use_container_width=True, help="Alarm Kur"):
                         st.session_state.alarmlar[hisse] = round(fiyat * 1.03, 2)
                         hafizayi_kaydet()
                         st.toast(f"🔔 #{hisse} için {round(fiyat * 1.03, 2)} TL hedef alarmı kaydedildi!")
                         st.rerun()
-                with fb4:
+                with fb3:
                     if st.button("🗑️", key=f"del_fav_{hisse}", use_container_width=True, help="Listeden Sil"):
                         st.session_state.takip_listesi.remove(hisse)
                         hafizayi_kaydet()
@@ -812,26 +814,24 @@ with sol_panel:
                 kart_html = f'<div class="stock-card"><div style="display:flex;justify-content:space-between;align-items:center;"><div><span style="font-size:19px;font-weight:800;color:#10b981;">#{hisse}</span><span style="font-size:17px;font-weight:700;margin-left:6px;">{fiyat:.2f} TL</span>{devre_etiketi}</div><span class="green-highlight">+%{degisim:.2f}</span></div><div style="margin-top:5px;"><span class="metric-pill">🤖 AI: <b>{ai_puan}/100</b></span><span class="metric-pill">⚖️ Alıcı: <b>%{alici}</b></span><span class="metric-pill">🧭 VWAP: <b>{vwap:.2f}</b></span><span class="metric-pill">🛑 STOP: <span class="red-highlight">{stop:.2f}</span></span></div><div style="margin-top:5px;font-size:12.5px;">📊 Hacim: <span class="green-highlight">{hacim_formatla(lot * fiyat)}</span> • <span class="green-highlight">{lot_formatla(lot)}</span> • <b>{rel_hacim:.2f}X</b></div></div>'
                 st.markdown(kart_html, unsafe_allow_html=True)
 
-                b1, b2, b3, b4, b5 = st.columns([1.8, 1.2, 0.8, 0.8, 0.8])
+                b1, b2, b3, b4 = st.columns([2, 1, 1, 1])
                 with b1:
                     if st.button("🤖 Analiz", key=f"btn_{secilen_sekme}_{hisse}", use_container_width=True):
                         st.session_state.secili_veri = d
                 with b2:
-                    st.link_button("📊 AKD", TG_AKD_URL, use_container_width=True)
-                with b3:
                     if st.button("⭐", key=f"add_fav_{secilen_sekme}_{hisse}", use_container_width=True, help="Kalıcı Takibe Kaydet"):
                         if hisse not in st.session_state.takip_listesi:
                             st.session_state.takip_listesi.append(hisse)
                             hafizayi_kaydet()
                             st.toast(f"⭐ #{hisse} kalıcı olarak kaydedildi!")
                             st.rerun()
-                with b4:
+                with b3:
                     if st.button("🔔", key=f"al_btn_{secilen_sekme}_{hisse}", use_container_width=True, help="+%3 Hedef Alarmı Kur"):
                         st.session_state.alarmlar[hisse] = round(fiyat * 1.03, 2)
                         hafizayi_kaydet()
                         st.toast(f"🔔 #{hisse} için {round(fiyat * 1.03, 2)} TL hedef alarmı kaydedildi!")
                         st.rerun()
-                with b5:
+                with b4:
                     if st.button("🗑️", key=f"del_tar_{secilen_sekme}_{hisse}", use_container_width=True, help="Listeden Sil"):
                         st.session_state.silinen_hisseler.add(hisse)
                         hafizayi_kaydet()
@@ -866,20 +866,18 @@ with sag_panel:
         )
 
         tv_full_url = "".join(["https://", "tr.tradingview.", "com/chart/?symbol=BIST%3A", s_hisse])
-        d_col1, d_col2, d_col3 = st.columns([1, 1.5, 1.5])
+        d_col1, d_col2 = st.columns([1, 2])
         with d_col1:
             st.code(s_hisse, language=None)
         with d_col2:
-            st.link_button(f"📊 #{s_hisse} Derinlik / AKD Bak", TG_AKD_URL, use_container_width=True)
-        with d_col3:
-            st.link_button(f"📈 #{s_hisse} Tam Ekran TV", tv_full_url, use_container_width=True)
+            st.link_button(f"📈 #{s_hisse} Tam Ekran Grafik Aç", tv_full_url, use_container_width=True)
 
         g_periyot = st.radio("Grafik Aralığı:", ["1mo", "3mo", "6mo", "1y"], index=1, horizontal=True, label_visibility="collapsed")
         fig = hisse_mum_grafigi_ciz(s_hisse, g_periyot)
         if fig:
             st.plotly_chart(fig, use_container_width=True)
         else:
-            st.info(f"#{s_hisse} için mum grafiği verisi yükleniyor, yukarıdaki 'Tam Ekran TV' butonunu da kullanabilirsiniz.")
+            st.info(f"#{s_hisse} için mum grafiği verisi yükleniyor, yukarıdaki 'Tam Ekran Grafik Aç' butonunu da kullanabilirsiniz.")
 
         with st.expander(f"🔔 #{s_hisse} İçin Özel Fiyat Alarmı Kur", expanded=False):
             al_c1, al_c2 = st.columns([2, 1])
@@ -921,14 +919,12 @@ with st.container(height=540):
             f'<div class="leader-card"><div style="display:flex;justify-content:space-between;align-items:center;"><span><b style="color:#94a3b8;">{idx}.</b> <b style="color:#38bdf8;font-size:15px;">#{hk}</b> &nbsp; <b style="color:#f8fafc;">{hf:.2f} TL</b></span><span style="color:{renk};font-weight:800;font-size:14px;">{arti}%{hd:.2f}</span></div><div style="font-size:12px;color:#94a3b8;margin-top:3px;">💰 Parasal İşlem Hacmi: <span style="color:#10b981;font-weight:700;">{hacim_formatla(ph)}</span></div></div>',
             unsafe_allow_html=True,
         )
-        lb1, lb2, lb3 = st.columns([2, 1.5, 1])
+        lb1, lb2 = st.columns([2, 1])
         with lb1:
             if st.button(f"🔍 {hk} İncele", key=f"l_{tip_kod}_{hk}_{idx}", use_container_width=True):
                 st.session_state.secili_veri = item[:11]
                 st.rerun()
         with lb2:
-            st.link_button("📊 AKD", TG_AKD_URL, use_container_width=True)
-        with lb3:
             if st.button("⭐ Kaydet", key=f"lf_{tip_kod}_{hk}_{idx}", use_container_width=True):
                 if hk not in st.session_state.takip_listesi:
                     st.session_state.takip_listesi.append(hk)
