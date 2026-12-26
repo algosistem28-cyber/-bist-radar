@@ -1,5 +1,7 @@
+
 streamlit
 requests
 yfinance
 pandas
 pytz
+plotly
