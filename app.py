@@ -8,7 +8,7 @@ import yfinance as yf
 from ayarlar import STRATEJILER, TR_SAAT
 
 st.set_page_config(
-    page_title="BIST AI Radar | Canlı Terminal & Piyasa Haberleri",
+    page_title="BIST AI Radar | Canlı Terminal",
     page_icon="⚡",
     layout="wide",
     initial_sidebar_state="collapsed",
@@ -16,15 +16,75 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-.stApp { background-color: #0b0f19; color: #e2e8f0; }
-.block-container { padding-top: 0.8rem !important; padding-bottom: 1.5rem !important; }
+header[data-testid="stHeader"],
+footer,
+#MainMenu,
+[data-testid="stToolbar"],
+[data-testid="stDecoration"],
+[data-testid="stStatusWidget"],
+[data-testid="manage-app-button"],
+.stDeployButton,
+.viewerBadge_container__1QSob,
+.styles_viewerBadge__1yB5_,
+div[class*="viewerBadge"],
+div[class*="StatusWidget"] {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0px !important;
+    opacity: 0 !important;
+}
+
+.stApp {
+    background: radial-gradient(circle at top right, #0f292e 0%, #0b0f19 45%, #090d16 100%) !important;
+    color: #f1f5f9 !important;
+}
+.block-container { padding-top: 0.4rem !important; padding-bottom: 0.8rem !important; max-width: 100% !important; }
+
+.stButton > button, .stLinkButton > a {
+    background: linear-gradient(135deg, #132a3a 0%, #1e293b 100%) !important;
+    color: #f8fafc !important;
+    border: 1px solid #0ea5e9 !important;
+    border-radius: 8px !important;
+    font-weight: 700 !important;
+    font-size: 13px !important;
+    padding: 0.35rem 0.6rem !important;
+}
+.stButton > button:hover, .stLinkButton > a:hover {
+    background: linear-gradient(135deg, #059669 0%, #10b981 100%) !important;
+    border-color: #34d399 !important;
+    color: #ffffff !important;
+}
+.stButton > button[kind="primary"] {
+    background: linear-gradient(90deg, #059669 0%, #10b981 100%) !important;
+    color: #ffffff !important;
+    border: none !important;
+}
+
+div[role="radiogroup"] {
+    background-color: #111827 !important;
+    padding: 6px 10px !important;
+    border-radius: 10px !important;
+    border: 1px solid #1e293b !important;
+}
+div[role="radiogroup"] label {
+    color: #e2e8f0 !important;
+    font-weight: 700 !important;
+}
+
+.stTextInput input, .stNumberInput input {
+    background-color: #111827 !important;
+    color: #f8fafc !important;
+    border: 1px solid #334155 !important;
+    border-radius: 8px !important;
+}
+
 .mini-ticker-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
-.mini-ticker { flex: 1; min-width: 150px; background: linear-gradient(145deg, #111827 0%, #162033 100%); border: 1px solid #283548; border-radius: 8px; padding: 7px 12px; }
-.stock-card { background-color: #111827; border: 1px solid #1f2937; border-left: 4px solid #10b981; border-radius: 10px; padding: 14px; margin-bottom: 10px; }
-.fav-card { background-color: #111827; border: 1px solid #334155; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
-.leader-card { background-color: #111827; border: 1px solid #1f2937; border-radius: 8px; padding: 9px 12px; margin-bottom: 7px; }
+.mini-ticker { flex: 1; min-width: 150px; background: linear-gradient(145deg, #111c26 0%, #162436 100%); border: 1px solid #10b981; border-radius: 9px; padding: 8px 12px; }
+.stock-card { background-color: #111827; border: 1px solid #1f2937; border-left: 4px solid #10b981; border-radius: 10px; padding: 14px; margin-bottom: 8px; }
+.fav-card { background-color: #111827; border: 1px solid #334155; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 12px; margin-bottom: 8px; }
+.leader-card { background: linear-gradient(90deg, #111827 0%, #162033 100%); border: 1px solid #283548; border-radius: 8px; padding: 8px 12px; margin-bottom: 6px; }
 .news-item { background-color: #111827; border: 1px solid #1e293b; border-left: 3px solid #38bdf8; border-radius: 7px; padding: 8px 12px; margin-bottom: 7px; font-size: 13px; }
-.ai-box { background: #0f172a; border: 1px solid #3b82f6; border-left: 5px solid #3b82f6; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
+.ai-box { background: #0f172a; border: 1px solid #10b981; border-left: 5px solid #10b981; border-radius: 10px; padding: 14px; margin-bottom: 12px; }
 .green-highlight { color: #10b981; font-weight: 800; }
 .red-highlight { color: #ef4444; font-weight: 800; }
 .metric-pill { background-color: #1e293b; padding: 3px 9px; border-radius: 6px; font-size: 12.5px; color: #cbd5e1; display: inline-block; margin: 4px 5px 0 0; }
@@ -32,9 +92,9 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
+TV_GLOBAL_URL = "".join(["https://", "scanner.", "tradingview.", "com/global/scan"])
 TV_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 TG_AKD_URL = "".join(["https://", "t.me/", "ucretsizderinlikbot"])
-MIDAS_URL = "".join(["https://", "www.getmidas.", "com"])
 
 def hacim_formatla(tl_hacim):
     if tl_hacim is None or tl_hacim <= 0:
@@ -110,17 +170,44 @@ def bb50_yukari_kesiyor_mu(hisse_kodu, canli_fiyat):
 @st.cache_data(ttl=45)
 def piyasa_ozet_getir():
     hedefler = [
-        ("BIST:XU100", "🏛️ BIST 100"),
-        ("BIST:XU030", "📊 BIST 30"),
-        ("BIST:XU030D1!", "⚡ VİOP 30"),
+        ("BIST:XU100", "🏛️ BIST 100 ENDEKSİ"),
+        ("BIST:XU030", "📊 BIST 30 ENDEKSİ"),
+        ("FX:USDTRY", "💵 DOLAR / TL"),
     ]
     sonuc = {}
+
+    toplam_bist_tl = 0.0
+    ilk30_bist_tl = 0.0
+    try:
+        r_hacim = requests.post(
+            TV_SCAN_URL,
+            json={
+                "filter": [
+                    {"left": "exchange", "operation": "equal", "right": "BIST"},
+                    {"left": "type", "operation": "equal", "right": "stock"},
+                ],
+                "markets": ["turkey"],
+                "symbols": {"query": {"types": []}, "tickers": []},
+                "columns": ["Value.Traded"],
+                "sort": {"sortBy": "Value.Traded", "sortOrder": "desc"},
+                "range": [0, 600],
+            },
+            headers=TV_HEADERS,
+            timeout=10,
+        )
+        if r_hacim.status_code == 200:
+            degerler = [float(x["d"][0] or 0.0) for x in r_hacim.json().get("data", []) if x.get("d")]
+            toplam_bist_tl = sum(degerler)
+            ilk30_bist_tl = sum(degerler[:30])
+    except Exception:
+        pass
+
     try:
         r = requests.post(
             TV_SCAN_URL,
             json={
-                "symbols": {"tickers": [x[0] for x in hedefler], "query": {"types": []}},
-                "columns": ["name", "close", "change", "Value.Traded", "volume"],
+                "symbols": {"tickers": ["BIST:XU100", "BIST:XU030"], "query": {"types": []}},
+                "columns": ["name", "close", "change"],
             },
             headers=TV_HEADERS,
             timeout=10,
@@ -129,21 +216,40 @@ def piyasa_ozet_getir():
             for item in r.json().get("data", []):
                 sembol = item.get("s", "")
                 d = item.get("d", [])
-                if len(d) >= 5 and d[1] is not None:
+                if len(d) >= 3 and d[1] is not None:
                     fiyat = float(d[1])
                     degisim = float(d[2] or 0.0)
-                    parasal_hacim = float(d[3] or 0.0)
-                    kontrat = float(d[4] or 0.0)
-                    if parasal_hacim <= 0 and kontrat > 0 and "D1!" in sembol:
-                        parasal_hacim = kontrat * fiyat * 10
-                    hacim_metni = f"Hacim: {hacim_formatla(parasal_hacim)}" if parasal_hacim > 0 else f"Hacim: {lot_formatla(kontrat)}"
+                    tl_hacim = toplam_bist_tl if "XU100" in sembol else ilk30_bist_tl
                     sonuc[sembol] = {
-                        "fiyat": fiyat,
+                        "fiyat": f"{fiyat:,.2f}",
                         "degisim": degisim,
-                        "alt_bilgi": hacim_metni,
+                        "alt_bilgi": f"💰 Hacim: {hacim_formatla(tl_hacim)}",
                     }
     except Exception:
         pass
+
+    try:
+        r2 = requests.post(
+            TV_GLOBAL_URL,
+            json={
+                "symbols": {"tickers": ["FX:USDTRY"], "query": {"types": []}},
+                "columns": ["name", "close", "change"],
+            },
+            headers=TV_HEADERS,
+            timeout=10,
+        )
+        if r2.status_code == 200:
+            for item in r2.json().get("data", []):
+                d = item.get("d", [])
+                if len(d) >= 3 and d[1] is not None:
+                    sonuc["FX:USDTRY"] = {
+                        "fiyat": f"{float(d[1]):,.2f} TL",
+                        "degisim": float(d[2] or 0.0),
+                        "alt_bilgi": "Serbest Piyasa Kur",
+                    }
+    except Exception:
+        pass
+
     return hedefler, sonuc
 
 @st.cache_data(ttl=45)
@@ -187,7 +293,6 @@ def coklu_hisse_sorgula(sembol_listesi):
     except Exception:
         pass
     return []
-
 @st.cache_data(ttl=60)
 def piyasa_liderlerini_getir():
     temel_filtre = [
@@ -349,7 +454,7 @@ def hisse_mum_grafigi_ciz(sembol, periyot="3mo"):
             template="plotly_dark",
             paper_bgcolor="#0b0f19",
             plot_bgcolor="#111827",
-            height=430,
+            height=410,
             margin=dict(l=10, r=10, t=40, b=10),
             xaxis_rangeslider_visible=False,
             legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1),
@@ -406,17 +511,17 @@ def hafizayi_kaydet():
 hafizayi_yukle()
 
 def canli_saat_ve_ust_bar_goster(seans_acik):
-    durum_yazi = "🟢 PİYASA AÇIK" if seans_acik else "🟡 SEANS DIŞI"
+    durum_yazi = "🟢 PİYASA AÇIK • CANLI" if seans_acik else "🟡 SEANS DIŞI • HAZIR"
     durum_renk = "#10b981" if seans_acik else "#fbbf24"
     html_bar = f"""
-    <div style="background:linear-gradient(90deg, #111827 0%, #1e293b 100%); border:1px solid #334155; border-radius:10px; padding:10px 16px; display:flex; justify-content:space-between; align-items:center; font-family:sans-serif; color:#f8fafc;">
+    <div style="background:linear-gradient(90deg, #0d2b2a 0%, #111f36 50%, #0f2942 100%); border:1px solid #10b981; border-radius:10px; padding:10px 16px; display:flex; justify-content:space-between; align-items:center; font-family:'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; color:#f8fafc;">
       <div>
-        <span style="font-size:18px; font-weight:800; letter-spacing:0.5px;">⚡ BIST AI RADAR TERMİNALİ</span>
-        <span style="margin-left:10px; font-size:12px; font-weight:700; color:{durum_renk}; background:rgba(15,23,42,0.8); padding:3px 8px; border-radius:6px; border:1px solid {durum_renk};">{durum_yazi}</span>
+        <span style="font-size:18px; font-weight:800; letter-spacing:0.6px; color:#34d399;">⚡ BIST AI RADAR TERMİNALİ</span>
+        <span style="margin-left:10px; font-size:11.5px; font-weight:800; color:{durum_renk}; background:rgba(11,15,25,0.85); padding:3px 9px; border-radius:6px; border:1px solid {durum_renk};">{durum_yazi}</span>
       </div>
       <div style="text-align:right; display:flex; align-items:center; gap:10px;">
-        <span id="live_date" style="font-size:12px; color:#94a3b8;"></span>
-        <span id="live_clock" style="font-size:17px; font-weight:800; color:#38bdf8; background:#0b0f19; padding:4px 10px; border-radius:6px; border:1px solid #1e293b;">--:--:--</span>
+        <span id="live_date" style="font-size:12.5px; font-weight:700; color:#a7f3d0;"></span>
+        <span id="live_clock" style="font-family:'Courier New', Courier, monospace; font-size:19px; font-weight:900; letter-spacing:1.5px; color:#10b981; background:#061118; padding:4px 12px; border-radius:7px; border:1px solid #10b981; box-shadow:0 0 8px rgba(16,185,129,0.25);">00:00:00</span>
       </div>
     </div>
     <script>
@@ -426,14 +531,14 @@ def canli_saat_ve_ust_bar_goster(seans_acik):
         const optsDate = {{ timeZone: 'Europe/Istanbul', day: '2-digit', month: '2-digit', year: 'numeric' }};
         const tEl = document.getElementById('live_clock');
         const dEl = document.getElementById('live_date');
-        if (tEl) tEl.textContent = '🕒 ' + now.toLocaleTimeString('tr-TR', optsTime) + ' TSİ';
-        if (dEl) dEl.textContent = now.toLocaleDateString('tr-TR', optsDate);
+        if (tEl) tEl.textContent = now.toLocaleTimeString('tr-TR', optsTime) + ' TSİ';
+        if (dEl) dEl.textContent = '📅 ' + now.toLocaleDateString('tr-TR', optsDate);
       }}
       setInterval(updateLiveClock, 1000);
       updateLiveClock();
     </script>
     """
-    components.html(html_bar, height=56)
+    components.html(html_bar, height=58)
 
 def canli_geri_sayim_goster(hisse_kodu, baslangic_ts, yon_etiketi, fiyat, degisim):
     bitis_ts_ms = int((baslangic_ts + 900) * 1000)
@@ -445,7 +550,7 @@ def canli_geri_sayim_goster(hisse_kodu, baslangic_ts, yon_etiketi, fiyat, degisi
         <span style="font-weight:800; color:{renk};">{yon_etiketi}</span> &nbsp;|&nbsp;
         <b style="font-size:15px;">#{hisse_kodu}</b> ({fiyat:.2f} TL ➔ <b style="color:{renk};">{arti}%{degisim:.2f}</b>)
       </div>
-      <div style="background:#1e293b; padding:4px 10px; border-radius:6px; font-weight:800; color:#fbbf24; font-size:14px;">
+      <div style="background:#1e293b; padding:4px 10px; border-radius:6px; font-weight:800; color:#fbbf24; font-size:14px; font-family:'Courier New', monospace;">
         ⏳ AÇILIŞA: <span id="cd_{hisse_kodu}">15:00</span>
       </div>
     </div>
@@ -489,7 +594,7 @@ for sembol_kod, baslik_adi in hedef_piyasalar:
     if veri:
         renk = "#10b981" if veri["degisim"] >= 0 else "#ef4444"
         arti = "+" if veri["degisim"] > 0 else ""
-        kartlar_html += f'<div class="mini-ticker"><div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:11.5px;color:#94a3b8;font-weight:700;">{baslik_adi}</span><span style="font-size:12px;font-weight:800;color:{renk};">{arti}%{veri["degisim"]:.2f}</span></div><div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:2px;"><span style="font-size:16px;font-weight:800;color:#f8fafc;">{veri["fiyat"]:,.2f}</span><span style="font-size:11.5px;color:#10b981;font-weight:700;">{veri["alt_bilgi"]}</span></div></div>'
+        kartlar_html += f'<div class="mini-ticker"><div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:11.5px;color:#94a3b8;font-weight:700;">{baslik_adi}</span><span style="font-size:12px;font-weight:800;color:{renk};">{arti}%{veri["degisim"]:.2f}</span></div><div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:3px;"><span style="font-size:16px;font-weight:800;color:#f8fafc;">{veri["fiyat"]}</span><span style="font-size:12px;color:#34d399;font-weight:800;">{veri["alt_bilgi"]}</span></div></div>'
     else:
         kartlar_html += f'<div class="mini-ticker"><span style="font-size:11.5px;color:#94a3b8;font-weight:700;">{baslik_adi}</span><div style="font-size:12px;color:#64748b;">Güncelleniyor...</div></div>'
 kartlar_html += "</div>"
@@ -572,7 +677,7 @@ elif secilen_sekme.startswith("⭐ TAKİP LİSTEM"):
 elif secilen_sekme.startswith("🔔 ALARMLARIM"):
     aktif_liste = coklu_hisse_sorgula(list(st.session_state.alarmlar.keys()))
 else:
-    aktif_liste = tum_veriler.get("🐋 1. BALİNA TAKİBİ", [])
+    aktif_liste = tum_veriler.get(list(STRATEJILER.keys())[0], [])
 
 if "secili_veri" not in st.session_state or not st.session_state.secili_veri:
     st.session_state.secili_veri = aktif_liste[0] if aktif_liste else tek_hisse_sorgula("THYAO")
@@ -756,7 +861,7 @@ with sag_panel:
         )
 
         st.markdown(
-            f'<div class="ai-box"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span style="font-size:16px;font-weight:800;color:#60a5fa;">🤖 AI TEKNİK DEĞERLENDİRME (#{s_hisse} • {s_fiyat:.2f} TL)</span><span style="background:#1e3a8a;color:#93c5fd;padding:3px 9px;border-radius:8px;font-weight:800;">SKOR: {ai_puan}/100</span></div><div style="font-weight:700;margin-bottom:4px;">{ai_durum} | Hacim: <span style="color:#10b981;">{hacim_formatla(s_lot * s_fiyat)}</span></div><div style="font-size:13.5px;color:#cbd5e1;">{ai_yorum}</div></div>',
+            f'<div class="ai-box"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span style="font-size:16px;font-weight:800;color:#60a5fa;">🤖 AI TEKNİK DEĞERLENDİRME (#{s_hisse} • {s_fiyat:.2f} TL)</span><span style="background:#064e3b;color:#34d399;padding:3px 9px;border-radius:8px;font-weight:800;">SKOR: {ai_puan}/100</span></div><div style="font-weight:700;margin-bottom:4px;">{ai_durum} | Hacim: <span style="color:#10b981;">{hacim_formatla(s_lot * s_fiyat)}</span></div><div style="font-size:13.5px;color:#cbd5e1;">{ai_yorum}</div></div>',
             unsafe_allow_html=True,
         )
 
@@ -788,52 +893,45 @@ with sag_panel:
                     st.toast(f"🔔 #{s_hisse} için {yeni_hedef:.2f} TL alarmı kaydedildi!")
                     st.rerun()
 
-        with st.expander(f"🟣 Midas Hızlı İşlem & Risk Hesaplayıcı (#{s_hisse})", expanded=True):
-            m_col1, m_col2, m_col3 = st.columns([1.2, 1.2, 1])
-            with m_col1:
-                butce = st.number_input("Yatırım Tutarı (TL):", min_value=100, value=10000, step=500)
-            with m_col2:
-                alinacak_lot = int(butce // s_fiyat) if s_fiyat > 0 else 0
-                hisse_basi_risk = max(0.0, s_fiyat - s_stop)
-                toplam_risk = round(alinacak_lot * hisse_basi_risk, 2)
-                st.markdown(f"**Alınacak Adet:** `{alinacak_lot} Lot` &nbsp;|&nbsp; **Stop Riski:** `-{toplam_risk:.2f} TL`")
-            with m_col3:
-                st.link_button("🟣 Midas'a Geç", MIDAS_URL, use_container_width=True)
-
 st.markdown("---")
 st.subheader("📊 BIST Gün İçi Piyasa Liderleri (İlk 30 Hisse • Parasal İşlem Hacimli)")
 yukselenler, dusenler, hacimliler = piyasa_liderlerini_getir()
-c1, c2, c3 = st.columns(3)
 
-def lider_ciz(kolon, baslik, liste, tip):
-    with kolon:
-        st.markdown(f"#### {baslik}")
-        with st.container(height=550):
-            for idx, item in enumerate(liste, start=1):
-                hk = str(item[0]).strip().upper()
-                hf = float(item[1] or 0.0)
-                hd = float(item[2] or 0.0)
-                hl = float(item[6] or 0.0)
-                ph = float(item[11]) if len(item) > 11 and item[11] is not None else (hl * hf)
-                renk = "#10b981" if hd >= 0 else "#ef4444"
-                arti = "+" if hd > 0 else ""
-                st.markdown(
-                    f'<div class="leader-card"><div style="display:flex;justify-content:space-between;"><span><b>{idx}.</b> <b style="color:#38bdf8;">#{hk}</b> {hf:.2f} TL</span><span style="color:{renk};font-weight:800;">{arti}%{hd:.2f}</span></div><div style="font-size:12px;color:#94a3b8;margin-top:4px;">💰 İşlem Hacmi: <span style="color:#10b981;font-weight:700;">{hacim_formatla(ph)}</span></div></div>',
-                    unsafe_allow_html=True,
-                )
-                lb1, lb2 = st.columns([3, 1])
-                with lb1:
-                    if st.button(f"🔍 {hk} İncele", key=f"l_{tip}_{hk}_{idx}", use_container_width=True):
-                        st.session_state.secili_veri = item[:11]
-                        st.rerun()
-                with lb2:
-                    if st.button("⭐", key=f"lf_{tip}_{hk}_{idx}", use_container_width=True, help="Kalıcı Takibe Kaydet"):
-                        if hk not in st.session_state.takip_listesi:
-                            st.session_state.takip_listesi.append(hk)
-                            hafizayi_kaydet()
-                            st.toast(f"⭐ #{hk} kalıcı olarak kaydedildi!")
-                            st.rerun()
+lider_sekme = st.radio(
+    "Lider Listesi Seçin:",
+    ["🚀 En Çok Yükselen 30", "🔻 En Çok Düşen 30", "💰 En Çok Hacimli 30"],
+    horizontal=True,
+    label_visibility="collapsed",
+)
 
-lider_ciz(c1, "🚀 En Çok Yükselen 30", yukselenler, "y")
-lider_ciz(c2, "🔻 En Çok Düşen 30", dusenler, "d")
-lider_ciz(c3, "💰 En Çok Hacimli 30", hacimliler, "h")
+secili_lider_liste = yukselenler if "Yükselen" in lider_sekme else (dusenler if "Düşen" in lider_sekme else hacimliler)
+tip_kod = "y" if "Yükselen" in lider_sekme else ("d" if "Düşen" in lider_sekme else "h")
+
+with st.container(height=540):
+    for idx, item in enumerate(secili_lider_liste, start=1):
+        hk = str(item[0]).strip().upper()
+        hf = float(item[1] or 0.0)
+        hd = float(item[2] or 0.0)
+        hl = float(item[6] or 0.0)
+        ph = float(item[11]) if len(item) > 11 and item[11] is not None else (hl * hf)
+        renk = "#10b981" if hd >= 0 else "#ef4444"
+        arti = "+" if hd > 0 else ""
+
+        st.markdown(
+            f'<div class="leader-card"><div style="display:flex;justify-content:space-between;align-items:center;"><span><b style="color:#94a3b8;">{idx}.</b> <b style="color:#38bdf8;font-size:15px;">#{hk}</b> &nbsp; <b style="color:#f8fafc;">{hf:.2f} TL</b></span><span style="color:{renk};font-weight:800;font-size:14px;">{arti}%{hd:.2f}</span></div><div style="font-size:12px;color:#94a3b8;margin-top:3px;">💰 Parasal İşlem Hacmi: <span style="color:#10b981;font-weight:700;">{hacim_formatla(ph)}</span></div></div>',
+            unsafe_allow_html=True,
+        )
+        lb1, lb2, lb3 = st.columns([2, 1.5, 1])
+        with lb1:
+            if st.button(f"🔍 {hk} İncele", key=f"l_{tip_kod}_{hk}_{idx}", use_container_width=True):
+                st.session_state.secili_veri = item[:11]
+                st.rerun()
+        with lb2:
+            st.link_button("📊 AKD", TG_AKD_URL, use_container_width=True)
+        with lb3:
+            if st.button("⭐ Kaydet", key=f"lf_{tip_kod}_{hk}_{idx}", use_container_width=True):
+                if hk not in st.session_state.takip_listesi:
+                    st.session_state.takip_listesi.append(hk)
+                    hafizayi_kaydet()
+                    st.toast(f"⭐ #{hk} kalıcı olarak kaydedildi!")
+                    st.rerun()
