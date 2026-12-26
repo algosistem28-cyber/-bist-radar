@@ -1,5 +1,6 @@
 from datetime import datetime
 import xml.etree.ElementTree as ET
+import plotly.graph_objects as go
 import requests
 import streamlit as st
 import streamlit.components.v1 as components
@@ -32,7 +33,6 @@ st.markdown("""
 
 TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
 TV_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
-TV_JS_SRC = "".join(["https://", "s3.tradingview.", "com/tv.js"])
 TG_AKD_URL = "".join(["https://", "t.me/", "ucretsizderinlikbot"])
 MIDAS_URL = "".join(["https://", "www.getmidas.", "com"])
 
@@ -315,6 +315,50 @@ def yapay_zeka_analizi_uret(fiyat, degisim, rel_hacim, cmf, mfi, rsi, vwap, stop
     ek = (" ⚠️ Dikkat: " + "; ".join(riskler) + ".") if riskler else f" 🛡️ {vwap:.2f} TL maliyet üzerinde kalındıkça {stop:.2f} TL stop seviyesiyle pozitif yapı korunur."
     return puan, durum, ozet + ek
 
+@st.cache_data(ttl=120)
+def hisse_mum_grafigi_ciz(sembol, periyot="3mo"):
+    """TradingView lisans engelini aşan, doğrudan sayfa içinde çalışan interaktif BIST mum grafiği."""
+    try:
+        df = yf.download(f"{sembol}.IS", period=periyot, interval="1d", progress=False)
+        if df.empty:
+            return None
+        if isinstance(df.columns, type(df.columns)) and hasattr(df.columns, "levels"):
+            df.columns = [c[0] for c in df.columns]
+        df = df.dropna(subset=["Close"])
+
+        df["SMA20"] = df["Close"].rolling(20).mean()
+        df["BB_UP"] = df["SMA20"] + 2 * df["Close"].rolling(20).std()
+        df["BB_LOW"] = df["SMA20"] - 2 * df["Close"].rolling(20).std()
+
+        fig = go.Figure()
+        fig.add_trace(go.Candlestick(
+            x=df.index,
+            open=df["Open"],
+            high=df["High"],
+            low=df["Low"],
+            close=df["Close"],
+            name=sembol,
+            increasing_line_color="#10b981",
+            decreasing_line_color="#ef4444",
+        ))
+        fig.add_trace(go.Scatter(x=df.index, y=df["SMA20"], line=dict(color="#38bdf8", width=1.5), name="20G Ort."))
+        fig.add_trace(go.Scatter(x=df.index, y=df["BB_UP"], line=dict(color="rgba(148,163,184,0.5)", width=1, dash="dot"), name="BB Üst"))
+        fig.add_trace(go.Scatter(x=df.index, y=df["BB_LOW"], line=dict(color="rgba(148,163,184,0.5)", width=1, dash="dot"), name="BB Alt"))
+
+        fig.update_layout(
+            title=f"📈 #{sembol} Canlı Mum Grafiği & Bollinger Bantları",
+            template="plotly_dark",
+            paper_bgcolor="#0b0f19",
+            plot_bgcolor="#111827",
+            height=430,
+            margin=dict(l=10, r=10, t=40, b=10),
+            xaxis_rangeslider_visible=False,
+            legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1),
+        )
+        return fig
+    except Exception:
+        return None
+
 def hafizayi_yukle():
     qp = st.query_params
     if "takip_listesi" not in st.session_state:
@@ -428,31 +472,6 @@ def canli_geri_sayim_goster(hisse_kodu, baslangic_ts, yon_etiketi, fiyat, degisi
     """
     components.html(html_sayac, height=48)
 
-def orijinal_tradingview_grafik_goster(sembol):
-    widget_html = f"""
-    <div style="height:460px;width:100%;border-radius:10px;overflow:hidden;border:1px solid #1e293b;">
-      <div id="tv_chart_{sembol}" style="height:460px;width:100%"></div>
-      <script type="text/javascript" src="{TV_JS_SRC}"></script>
-      <script type="text/javascript">
-      new TradingView.widget({{
-        "autosize": true,
-        "symbol": "BIST:{sembol}",
-        "interval": "60",
-        "timezone": "Europe/Istanbul",
-        "theme": "dark",
-        "style": "1",
-        "locale": "tr",
-        "toolbar_bg": "#0b0f19",
-        "enable_publishing": false,
-        "allow_symbol_change": true,
-        "studies": ["BB@tv-basicstudies", "VWAP@tv-basicstudies", "RSI@tv-basicstudies"],
-        "container_id": "tv_chart_{sembol}"
-      }});
-      </script>
-    </div>
-    """
-    components.html(widget_html, height=470)
-
 simdi_tr = datetime.now(TR_SAAT)
 seans_acik = simdi_tr.weekday() < 5 and ((simdi_tr.hour == 10 and simdi_tr.minute >= 0) or (11 <= simdi_tr.hour <= 17) or (simdi_tr.hour == 18 and simdi_tr.minute <= 10))
 
@@ -471,25 +490,9 @@ for sembol_kod, baslik_adi in hedef_piyasalar:
     if veri:
         renk = "#10b981" if veri["degisim"] >= 0 else "#ef4444"
         arti = "+" if veri["degisim"] > 0 else ""
-        kartlar_html += f"""
-        <div class="mini-ticker">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <span style="font-size:11.5px; color:#94a3b8; font-weight:700;">{baslik_adi}</span>
-                <span style="font-size:12px; font-weight:800; color:{renk};">{arti}%{veri['degisim']:.2f}</span>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:baseline; margin-top:2px;">
-                <span style="font-size:16px; font-weight:800; color:#f8fafc;">{veri['fiyat']:,.2f}</span>
-                <span style="font-size:11.5px; color:#10b981; font-weight:700;">{veri['alt_bilgi']}</span>
-            </div>
-        </div>
-        """
+        kartlar_html += f'<div class="mini-ticker"><div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:11.5px;color:#94a3b8;font-weight:700;">{baslik_adi}</span><span style="font-size:12px;font-weight:800;color:{renk};">{arti}%{veri["degisim"]:.2f}</span></div><div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:2px;"><span style="font-size:16px;font-weight:800;color:#f8fafc;">{veri["fiyat"]:,.2f}</span><span style="font-size:11.5px;color:#10b981;font-weight:700;">{veri["alt_bilgi"]}</span></div></div>'
     else:
-        kartlar_html += f"""
-        <div class="mini-ticker">
-            <span style="font-size:11.5px; color:#94a3b8; font-weight:700;">{baslik_adi}</span>
-            <div style="font-size:12px; color:#64748b;">Güncelleniyor...</div>
-        </div>
-        """
+        kartlar_html += f'<div class="mini-ticker"><span style="font-size:11.5px;color:#94a3b8;font-weight:700;">{baslik_adi}</span><div style="font-size:12px;color:#64748b;">Güncelleniyor...</div></div>'
 kartlar_html += "</div>"
 st.markdown(kartlar_html, unsafe_allow_html=True)
 
@@ -497,11 +500,7 @@ haber_listesi = canli_borsa_haberleri_getir()
 if haber_listesi:
     kayan_metin = " &nbsp;&nbsp;•&nbsp;&nbsp; ".join([f"📰 {h['baslik']}" for h in haber_listesi[:6]])
     st.markdown(
-        f"""
-        <div style="background:#0f172a; border:1px solid #1e293b; border-radius:7px; padding:5px 12px; margin-bottom:10px; font-size:12.5px; color:#cbd5e1;">
-            <marquee behavior="scroll" direction="left" scrollamount="5">{kayan_metin}</marquee>
-        </div>
-        """,
+        f'<div style="background:#0f172a;border:1px solid #1e293b;border-radius:7px;padding:5px 12px;margin-bottom:10px;font-size:12.5px;color:#cbd5e1;"><marquee behavior="scroll" direction="left" scrollamount="5">{kayan_metin}</marquee></div>',
         unsafe_allow_html=True,
     )
 
@@ -595,14 +594,7 @@ with sol_panel:
         else:
             for h in haber_listesi:
                 st.markdown(
-                    f"""
-                    <div class="news-item">
-                        <div style="font-weight:700; color:#f8fafc;">{h['baslik']}</div>
-                        <div style="margin-top:4px; font-size:11.5px; color:#94a3b8;">
-                            🕒 {h['tarih']} &nbsp;|&nbsp; <a href="{h['link']}" target="_blank" style="color:#38bdf8; text-decoration:none;">Haberi Oku ↗</a>
-                        </div>
-                    </div>
-                    """,
+                    f'<div class="news-item"><div style="font-weight:700;color:#f8fafc;">{h["baslik"]}</div><div style="margin-top:4px;font-size:11.5px;color:#94a3b8;">🕒 {h["tarih"]} &nbsp;|&nbsp; <a href="{h["link"]}" target="_blank" style="color:#38bdf8;text-decoration:none;">Haberi Oku ↗</a></div></div>',
                     unsafe_allow_html=True,
                 )
 
@@ -617,14 +609,10 @@ with sol_panel:
                 hedef_fiyat = st.session_state.alarmlar.get(h_kod, g_fiyat)
                 tetiklendi = g_fiyat >= hedef_fiyat
                 durum_yazi = "🚨 HEDEF FİYATA ULAŞTI!" if tetiklendi else f"⏳ Hedef: {hedef_fiyat:.2f} TL"
-                st.markdown(f"""
-                <div class="fav-card">
-                    <div style="display:flex; justify-content:space-between;">
-                        <b style="font-size:17px; color:#38bdf8;">#{h_kod} • {g_fiyat:.2f} TL</b>
-                        <b style="color:{'#10b981' if tetiklendi else '#fbbf24'};">{durum_yazi}</b>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="fav-card"><div style="display:flex;justify-content:space-between;"><b style="font-size:17px;color:#38bdf8;">#{h_kod} • {g_fiyat:.2f} TL</b><b style="color:{"#10b981" if tetiklendi else "#fbbf24"};">{durum_yazi}</b></div></div>',
+                    unsafe_allow_html=True,
+                )
                 ac1, ac2 = st.columns([2, 1])
                 with ac1:
                     if st.button(f"📈 {h_kod} Aç", key=f"al_ac_{h_kod}", use_container_width=True):
@@ -666,26 +654,9 @@ with sol_panel:
                 elif degisim <= -4.5:
                     devre_etiketi = " <span style='background:#7f1d1d;color:#fca5a5;padding:2px 6px;border-radius:4px;font-size:11px;'>🚨 AŞAĞI DEVRE</span>"
 
-                st.markdown(f"""
-                <div class="fav-card">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <div>
-                            <span style="font-size:18px; font-weight:800; color:#fbbf24;">⭐ #{hisse}</span>
-                            <span style="font-size:16px; font-weight:700; margin-left:6px;">{fiyat:.2f} TL</span>
-                            {devre_etiketi}
-                        </div>
-                        <span class="{deg_renk}">{arti}%{degisim:.2f}</span>
-                    </div>
-                    <div style="margin-top:5px;">
-                        <span class="metric-pill">🤖 AI: <b>{ai_puan}/100</b></span>
-                        <span class="metric-pill">🧭 VWAP: <b>{vwap:.2f}</b></span>
-                        <span class="metric-pill">🛑 STOP: <span class="red-highlight">{stop:.2f}</span></span>
-                    </div>
-                    <div style="margin-top:5px; font-size:12px; color:#94a3b8;">
-                        📊 Hacim: <span class="green-highlight">{hacim_formatla(lot * fiyat)}</span> • <b>{rel_hacim:.2f}X</b>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+                kart_html = f'<div class="fav-card"><div style="display:flex;justify-content:space-between;align-items:center;"><div><span style="font-size:18px;font-weight:800;color:#fbbf24;">⭐ #{hisse}</span><span style="font-size:16px;font-weight:700;margin-left:6px;">{fiyat:.2f} TL</span>{devre_etiketi}</div><span class="{deg_renk}">{arti}%{degisim:.2f}</span></div><div style="margin-top:5px;"><span class="metric-pill">🤖 AI: <b>{ai_puan}/100</b></span><span class="metric-pill">🧭 VWAP: <b>{vwap:.2f}</b></span><span class="metric-pill">🛑 STOP: <span class="red-highlight">{stop:.2f}</span></span></div><div style="margin-top:5px;font-size:12px;color:#94a3b8;">📊 Hacim: <span class="green-highlight">{hacim_formatla(lot * fiyat)}</span> • <b>{rel_hacim:.2f}X</b></div></div>'
+                st.markdown(kart_html, unsafe_allow_html=True)
+
                 fb1, fb2, fb3, fb4 = st.columns([2, 1, 1, 1])
                 with fb1:
                     if st.button("🤖 Analiz", key=f"fav_btn_{hisse}", use_container_width=True):
@@ -734,27 +705,9 @@ with sol_panel:
                 elif degisim <= -4.5:
                     devre_etiketi = " <span style='background:#7f1d1d;color:#fca5a5;padding:2px 6px;border-radius:4px;font-size:11px;'>🚨 AŞAĞI DEVRE</span>"
 
-                st.markdown(f"""
-                <div class="stock-card">
-                    <div style="display:flex; justify-content:space-between; align-items:center;">
-                        <div>
-                            <span style="font-size:19px; font-weight:800; color:#10b981;">#{hisse}</span>
-                            <span style="font-size:17px; font-weight:700; margin-left:6px;">{fiyat:.2f} TL</span>
-                            {devre_etiketi}
-                        </div>
-                        <span class="green-highlight">+%{degisim:.2f}</span>
-                    </div>
-                    <div style="margin-top:5px;">
-                        <span class="metric-pill">🤖 AI: <b>{ai_puan}/100</b></span>
-                        <span class="metric-pill">⚖️ Alıcı: <b>%{alici}</b></span>
-                        <span class="metric-pill">🧭 VWAP: <b>{vwap:.2f}</b></span>
-                        <span class="metric-pill">🛑 STOP: <span class="red-highlight">{stop:.2f}</span></span>
-                    </div>
-                    <div style="margin-top:5px; font-size:12.5px;">
-                        📊 Hacim: <span class="green-highlight">{hacim_formatla(lot * fiyat)}</span> • <span class="green-highlight">{lot_formatla(lot)}</span> • <b>{rel_hacim:.2f}X</b>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+                kart_html = f'<div class="stock-card"><div style="display:flex;justify-content:space-between;align-items:center;"><div><span style="font-size:19px;font-weight:800;color:#10b981;">#{hisse}</span><span style="font-size:17px;font-weight:700;margin-left:6px;">{fiyat:.2f} TL</span>{devre_etiketi}</div><span class="green-highlight">+%{degisim:.2f}</span></div><div style="margin-top:5px;"><span class="metric-pill">🤖 AI: <b>{ai_puan}/100</b></span><span class="metric-pill">⚖️ Alıcı: <b>%{alici}</b></span><span class="metric-pill">🧭 VWAP: <b>{vwap:.2f}</b></span><span class="metric-pill">🛑 STOP: <span class="red-highlight">{stop:.2f}</span></span></div><div style="margin-top:5px;font-size:12.5px;">📊 Hacim: <span class="green-highlight">{hacim_formatla(lot * fiyat)}</span> • <span class="green-highlight">{lot_formatla(lot)}</span> • <b>{rel_hacim:.2f}X</b></div></div>'
+                st.markdown(kart_html, unsafe_allow_html=True)
+
                 b1, b2, b3, b4, b5 = st.columns([1.8, 1.2, 0.8, 0.8, 0.8])
                 with b1:
                     if st.button("🤖 Analiz", key=f"btn_{secilen_sekme}_{hisse}", use_container_width=True):
@@ -803,16 +756,10 @@ with sag_panel:
             s_fiyat, s_deg, s_rel, s_cmf, s_mfi, s_rsi, s_vwap, s_stop, s_alici, s_onay
         )
 
-        st.markdown(f"""
-        <div class="ai-box">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                <span style="font-size:16px; font-weight:800; color:#60a5fa;">🤖 AI TEKNİK DEĞERLENDİRME (#{s_hisse} • {s_fiyat:.2f} TL)</span>
-                <span style="background:#1e3a8a; color:#93c5fd; padding:3px 9px; border-radius:8px; font-weight:800;">SKOR: {ai_puan}/100</span>
-            </div>
-            <div style="font-weight:700; margin-bottom:4px;">{ai_durum} | Hacim: <span style="color:#10b981;">{hacim_formatla(s_lot * s_fiyat)}</span></div>
-            <div style="font-size:13.5px; color:#cbd5e1;">{ai_yorum}</div>
-        </div>
-        """, unsafe_allow_html=True)
+        st.markdown(
+            f'<div class="ai-box"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><span style="font-size:16px;font-weight:800;color:#60a5fa;">🤖 AI TEKNİK DEĞERLENDİRME (#{s_hisse} • {s_fiyat:.2f} TL)</span><span style="background:#1e3a8a;color:#93c5fd;padding:3px 9px;border-radius:8px;font-weight:800;">SKOR: {ai_puan}/100</span></div><div style="font-weight:700;margin-bottom:4px;">{ai_durum} | Hacim: <span style="color:#10b981;">{hacim_formatla(s_lot * s_fiyat)}</span></div><div style="font-size:13.5px;color:#cbd5e1;">{ai_yorum}</div></div>',
+            unsafe_allow_html=True,
+        )
 
         tv_full_url = "".join(["https://", "tr.tradingview.", "com/chart/?symbol=BIST%3A", s_hisse])
         d_col1, d_col2, d_col3 = st.columns([1, 1.5, 1.5])
@@ -823,7 +770,13 @@ with sag_panel:
         with d_col3:
             st.link_button(f"📈 #{s_hisse} Tam Ekran TV", tv_full_url, use_container_width=True)
 
-        orijinal_tradingview_grafik_goster(s_hisse)
+        # Sayfa İçinde Çalışan İnteraktif Mum Grafiği
+        g_periyot = st.radio("Grafik Aralığı:", ["1mo", "3mo", "6mo", "1y"], index=1, horizontal=True, label_visibility="collapsed")
+        fig = hisse_mum_grafigi_ciz(s_hisse, g_periyot)
+        if fig:
+            st.plotly_chart(fig, use_container_width=True)
+        else:
+            st.info(f"#{s_hisse} için mum grafiği verisi yükleniyor, yukarıdaki 'Tam Ekran TV' butonunu da kullanabilirsiniz.")
 
         with st.expander(f"🔔 #{s_hisse} İçin Özel Fiyat Alarmı Kur", expanded=False):
             al_c1, al_c2 = st.columns([2, 1])
@@ -866,17 +819,10 @@ def lider_ciz(kolon, baslik, liste, tip):
                 ph = float(item[11]) if len(item) > 11 and item[11] is not None else (hl * hf)
                 renk = "#10b981" if hd >= 0 else "#ef4444"
                 arti = "+" if hd > 0 else ""
-                st.markdown(f"""
-                <div class="leader-card">
-                    <div style="display:flex; justify-content:space-between;">
-                        <span><b>{idx}.</b> <b style="color:#38bdf8;">#{hk}</b> {hf:.2f} TL</span>
-                        <span style="color:{renk}; font-weight:800;">{arti}%{hd:.2f}</span>
-                    </div>
-                    <div style="font-size:12px; color:#94a3b8; margin-top:4px;">
-                        💰 İşlem Hacmi: <span style="color:#10b981; font-weight:700;">{hacim_formatla(ph)}</span>
-                    </div>
-                </div>
-                """, unsafe_allow_html=True)
+                st.markdown(
+                    f'<div class="leader-card"><div style="display:flex;justify-content:space-between;"><span><b>{idx}.</b> <b style="color:#38bdf8;">#{hk}</b> {hf:.2f} TL</span><span style="color:{renk};font-weight:800;">{arti}%{hd:.2f}</span></div><div style="font-size:12px;color:#94a3b8;margin-top:4px;">💰 İşlem Hacmi: <span style="color:#10b981;font-weight:700;">{hacim_formatla(ph)}</span></div></div>',
+                    unsafe_allow_html=True,
+                )
                 lb1, lb2 = st.columns([3, 1])
                 with lb1:
                     if st.button(f"🔍 {hk} İncele", key=f"l_{tip}_{hk}_{idx}", use_container_width=True):
