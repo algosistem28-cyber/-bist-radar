@@ -29,8 +29,8 @@ def lot_formatla(lot_miktar):
 def canli_borsa_haberleri_getir():
     haberler = []
     rss_kaynaklar = [
-        "https://google.com",
-        "https://bloomberght.com",
+        "".join(["https://", "news.google.", "com/rss/search?q=Borsa+Istanbul+OR+BIST+100+OR+KAP+hisse&hl=tr&gl=TR&ceid=TR:tr"]),
+        "".join(["https://", "www.bloomberght.", "com/rss"]),
     ]
     for url in rss_kaynaklar:
         try:
@@ -46,7 +46,7 @@ def canli_borsa_haberleri_getir():
                         if temiz_baslik not in [h["baslik"] for h in haberler]:
                             haberler.append({
                                 "baslik": temiz_baslik,
-                                "link": link_el.text.strip() if link_el is not None and link_el.text else "https://kap.org.tr",
+                                "link": link_el.text.strip() if link_el is not None and link_el.text else "".join(["https://", "www.kap.", "org.tr"]),
                                 "tarih": tarih_el.text[:16] if tarih_el is not None and tarih_el.text else "Güncel",
                             })
             if len(haberler) >= 10:
