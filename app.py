@@ -931,3 +931,4 @@ with st.container(height=540):
                     hafizayi_kaydet()
                     st.toast(f"⭐ #{hk} kalıcı olarak kaydedildi!")
                     st.rerun()
+
