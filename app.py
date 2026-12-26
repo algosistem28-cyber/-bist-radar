@@ -25,20 +25,8 @@ st.markdown("""
 <style>
 .stApp { background-color: #0b0f19; color: #e2e8f0; }
 .block-container { padding-top: 0.8rem !important; padding-bottom: 1.5rem !important; }
-.mini-ticker-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-bottom: 10px;
-}
-.mini-ticker {
-    flex: 1;
-    min-width: 150px;
-    background: linear-gradient(145deg, #111827 0%, #162033 100%);
-    border: 1px solid #283548;
-    border-radius: 8px;
-    padding: 7px 12px;
-}
+.mini-ticker-bar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.mini-ticker { flex: 1; min-width: 150px; background: linear-gradient(145deg, #111827 0%, #162033 100%); border: 1px solid #283548; border-radius: 8px; padding: 7px 12px; }
 .stock-card { background-color: #111827; border: 1px solid #1f2937; border-left: 4px solid #10b981; border-radius: 10px; padding: 14px; margin-bottom: 10px; }
 .fav-card { background-color: #111827; border: 1px solid #334155; border-left: 4px solid #f59e0b; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
 .leader-card { background-color: #111827; border: 1px solid #1f2937; border-radius: 8px; padding: 9px 12px; margin-bottom: 7px; }
@@ -49,6 +37,10 @@ st.markdown("""
 .metric-pill { background-color: #1e293b; padding: 3px 9px; border-radius: 6px; font-size: 12.5px; color: #cbd5e1; display: inline-block; margin: 4px 5px 0 0; }
 </style>
 """, unsafe_allow_html=True)
+
+TV_JS_SRC = "".join(["https://", "s3.tradingview.", "com/tv.js"])
+TG_AKD_URL = "".join(["https://", "t.me/", "ucretsizderinlikbot"])
+MIDAS_URL = "".join(["https://", "www.getmidas.", "com"])
 
 def hafizayi_yukle():
     qp = st.query_params
@@ -167,7 +159,7 @@ def orijinal_tradingview_grafik_goster(sembol):
     widget_html = f"""
     <div style="height:460px;width:100%;border-radius:10px;overflow:hidden;border:1px solid #1e293b;">
       <div id="tv_chart_{sembol}" style="height:460px;width:100%"></div>
-      <script type="text/javascript" src="https://tradingview.com"></script>
+      <script type="text/javascript" src="{TV_JS_SRC}"></script>
       <script type="text/javascript">
       new TradingView.widget({{
         "autosize": true,
@@ -426,7 +418,7 @@ with sol_panel:
                     if st.button("🤖 Analiz", key=f"fav_btn_{hisse}", use_container_width=True):
                         st.session_state.secili_veri = d
                 with fb2:
-                    st.link_button("📊 AKD", "https://t.me", use_container_width=True)
+                    st.link_button("📊 AKD", TG_AKD_URL, use_container_width=True)
                 with fb3:
                     if st.button("🔔", key=f"fav_al_{hisse}", use_container_width=True, help="Alarm Kur"):
                         st.session_state.alarmlar[hisse] = round(fiyat * 1.03, 2)
@@ -495,7 +487,7 @@ with sol_panel:
                     if st.button("🤖 Analiz", key=f"btn_{secilen_sekme}_{hisse}", use_container_width=True):
                         st.session_state.secili_veri = d
                 with b2:
-                    st.link_button("📊 AKD", "https://t.me", use_container_width=True)
+                    st.link_button("📊 AKD", TG_AKD_URL, use_container_width=True)
                 with b3:
                     if st.button("⭐", key=f"add_fav_{secilen_sekme}_{hisse}", use_container_width=True, help="Kalıcı Takibe Kaydet"):
                         if hisse not in st.session_state.takip_listesi:
@@ -549,13 +541,14 @@ with sag_panel:
         </div>
         """, unsafe_allow_html=True)
 
+        tv_full_url = "".join(["https://", "tr.tradingview.", "com/chart/?symbol=BIST%3A", s_hisse])
         d_col1, d_col2, d_col3 = st.columns([1, 1.5, 1.5])
         with d_col1:
             st.code(s_hisse, language=None)
         with d_col2:
-            st.link_button(f"📊 #{s_hisse} Derinlik / AKD Bak", "https://t.me", use_container_width=True)
+            st.link_button(f"📊 #{s_hisse} Derinlik / AKD Bak", TG_AKD_URL, use_container_width=True)
         with d_col3:
-            st.link_button(f"📈 #{s_hisse} Tam Ekran TV", f"https://tradingview.com{s_hisse}", use_container_width=True)
+            st.link_button(f"📈 #{s_hisse} Tam Ekran TV", tv_full_url, use_container_width=True)
 
         orijinal_tradingview_grafik_goster(s_hisse)
 
@@ -581,7 +574,7 @@ with sag_panel:
                 toplam_risk = round(alinacak_lot * hisse_basi_risk, 2)
                 st.markdown(f"**Alınacak Adet:** `{alinacak_lot} Lot` &nbsp;|&nbsp; **Stop Riski:** `-{toplam_risk:.2f} TL`")
             with m_col3:
-                st.link_button("🟣 Midas'a Geç", "https://getmidas.com", use_container_width=True)
+                st.link_button("🟣 Midas'a Geç", MIDAS_URL, use_container_width=True)
 
 st.markdown("---")
 st.subheader("📊 BIST Gün İçi Piyasa Liderleri (İlk 30 Hisse • Parasal İşlem Hacimli)")
