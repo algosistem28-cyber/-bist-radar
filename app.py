@@ -317,12 +317,11 @@ def yapay_zeka_analizi_uret(fiyat, degisim, rel_hacim, cmf, mfi, rsi, vwap, stop
 
 @st.cache_data(ttl=120)
 def hisse_mum_grafigi_ciz(sembol, periyot="3mo"):
-    """TradingView lisans engelini aşan, doğrudan sayfa içinde çalışan interaktif BIST mum grafiği."""
     try:
         df = yf.download(f"{sembol}.IS", period=periyot, interval="1d", progress=False)
         if df.empty:
             return None
-        if isinstance(df.columns, type(df.columns)) and hasattr(df.columns, "levels"):
+        if hasattr(df.columns, "levels"):
             df.columns = [c[0] for c in df.columns]
         df = df.dropna(subset=["Close"])
 
@@ -770,7 +769,6 @@ with sag_panel:
         with d_col3:
             st.link_button(f"📈 #{s_hisse} Tam Ekran TV", tv_full_url, use_container_width=True)
 
-        # Sayfa İçinde Çalışan İnteraktif Mum Grafiği
         g_periyot = st.radio("Grafik Aralığı:", ["1mo", "3mo", "6mo", "1y"], index=1, horizontal=True, label_visibility="collapsed")
         fig = hisse_mum_grafigi_ciz(s_hisse, g_periyot)
         if fig:
