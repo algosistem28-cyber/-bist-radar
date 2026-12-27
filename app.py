@@ -1,3 +1,404 @@
+from datetime import datetime
+import xml.etree.ElementTree as ET
+import plotly.graph_objects as go
+import requests
+import streamlit as st
+import streamlit.components.v1 as components
+import yfinance as yf
+from ayarlar import STRATEJILER, TR_SAAT
+
+st.set_page_config(
+    page_title="BIST AI Terminal",
+    page_icon="⚡",
+    layout="wide",
+    initial_sidebar_state="collapsed",
+)
+
+st.markdown("""
+<style>
+header[data-testid="stHeader"],
+footer,
+#MainMenu,
+[data-testid="stToolbar"],
+[data-testid="stDecoration"],
+[data-testid="stStatusWidget"],
+[data-testid="manage-app-button"],
+.stDeployButton,
+iframe[title*="badge"],
+iframe[src*="badge"],
+div[class*="viewerBadge"],
+div[class*="StatusWidget"],
+a[href*="streamlit.io"] {
+    display: none !important;
+    visibility: hidden !important;
+    height: 0px !important;
+    width: 0px !important;
+    opacity: 0 !important;
+}
+
+html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], section.main {
+    background-color: #060b16 !important;
+    background: radial-gradient(circle at top, #0c1930 0%, #060b16 65%, #040811 100%) !important;
+    color: #e2e8f0 !important;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
+}
+.block-container {
+    padding-top: 0.4rem !important;
+    padding-bottom: 1rem !important;
+    max-width: 980px !important;
+    margin: 0 auto !important;
+}
+
+.stButton > button, .stLinkButton > a {
+    background: #0f1c33 !important;
+    color: #e2e8f0 !important;
+    border: 1px solid #1e3a5f !important;
+    border-radius: 10px !important;
+    font-weight: 700 !important;
+    font-size: 12.5px !important;
+    padding: 0.34rem 0.6rem !important;
+}
+.stButton > button:hover, .stLinkButton > a:hover {
+    background: #162b4d !important;
+    border-color: #38bdf8 !important;
+    color: #ffffff !important;
+}
+.stButton > button[kind="primary"] {
+    background: linear-gradient(90deg, #0284c7 0%, #2563eb 100%) !important;
+    border: none !important;
+    color: #ffffff !important;
+}
+
+.stTextInput input, .stNumberInput input, div[data-baseweb="input"] {
+    background-color: #0d172a !important;
+    color: #f8fafc !important;
+    border: 1px solid #1e3252 !important;
+    border-radius: 12px !important;
+}
+
+div[role="radiogroup"] {
+    background-color: #0b1324 !important;
+    padding: 6px 10px !important;
+    border-radius: 12px !important;
+    border: 1px solid #172542 !important;
+}
+div[role="radiogroup"] label {
+    color: #cbd5e1 !important;
+    font-weight: 700 !important;
+    font-size: 13px !important;
+}
+
+.swipe-container {
+    display: flex;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    background: #0e182d;
+    border: 1px solid #182947;
+    border-radius: 12px;
+    margin-bottom: 7px;
+}
+.swipe-container::-webkit-scrollbar { display: none; }
+.swipe-main {
+    min-width: 100%;
+    scroll-snap-align: start;
+    padding: 10px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    box-sizing: border-box;
+}
+.swipe-actions {
+    scroll-snap-align: end;
+    display: flex;
+    align-items: stretch;
+    flex-shrink: 0;
+}
+.sw-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0 14px;
+    text-decoration: none !important;
+    font-size: 11px;
+    font-weight: 800;
+    color: #ffffff !important;
+    gap: 2px;
+    min-width: 62px;
+}
+.sw-analiz { background: #0284c7; }
+.sw-alarm { background: #d97706; }
+.sw-fav { background: #059669; }
+.sw-del { background: #dc2626; }
+
+details.endeks-accordion {
+    background: #0b1426;
+    border: 1px solid #1e3a5f;
+    border-radius: 14px;
+    padding: 8px 14px;
+    margin-bottom: 8px;
+}
+details.endeks-accordion summary {
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+details.endeks-accordion summary::-webkit-details-marker { display: none; }
+
+.vt-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    object-fit: cover;
+    background: #162542;
+    border: 1px solid #263f6b;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 800;
+    font-size: 12px;
+    color: #38bdf8;
+    flex-shrink: 0;
+}
+.badge-up {
+    background: rgba(16, 185, 129, 0.16);
+    color: #34d399;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 11.5px;
+}
+.badge-down {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+    border: 1px solid rgba(239, 68, 68, 0.35);
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-weight: 800;
+    font-size: 11.5px;
+}
+.ai-panel {
+    background: linear-gradient(145deg, #0b1528 0%, #0f203d 100%);
+    border: 1px solid #2563eb;
+    border-left: 4px solid #38bdf8;
+    border-radius: 12px;
+    padding: 14px;
+    margin: 6px 0 10px 0;
+}
+.ai-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 7px;
+    margin: 10px 0;
+}
+.ai-metric {
+    background: #081020;
+    border: 1px solid #172a4a;
+    border-radius: 8px;
+    padding: 7px 10px;
+}
+.news-row {
+    background: #0d1629;
+    border-bottom: 1px solid #16243d;
+    padding: 9px 10px;
+    border-radius: 8px;
+    margin-bottom: 6px;
+}
+</style>
+""", unsafe_allow_html=True)
+
+TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
+TV_GLOBAL_URL = "".join(["https://", "scanner.", "tradingview.", "com/global/scan"])
+TV_LOGO_BASE = "".join(["https://", "s3-symbol-logo.tradingview.", "com/"])
+RADYO7_HTTPS_URL = "".join(["https://", "moondigitaledge.radyotvonline.", "net/radyo7/playlist.m3u8"])
+RADYO7_ALT_URL = "".join(["https://", "radyo7.radyotvonline.", "net/radyo7"])
+APP_FULL_URL = "".join(["https://", "balina.streamlit.", "app"])
+TV_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+
+def tam_tl_formatla(tl_deger):
+    if tl_deger is None or tl_deger <= 0:
+        return "0 ₺"
+    return f"{tl_deger:,.0f}".replace(",", ".") + " ₺"
+
+def milyar_tl_formatla(tl_deger):
+    if tl_deger is None or tl_deger <= 0:
+        return "Veri Bekleniyor"
+    if tl_deger >= 1_000_000_000:
+        return f"{tl_deger / 1_000_000_000:.2f} Milyar ₺"
+    elif tl_deger >= 1_000_000:
+        return f"{tl_deger / 1_000_000:.1f} Milyon ₺"
+    return tam_tl_formatla(tl_deger)
+
+def logo_html_uret(sembol, logoid=None):
+    if logoid and str(logoid).strip() and str(logoid) != "None":
+        img_url = f"{TV_LOGO_BASE}{logoid}--big.svg"
+        return f'<img src="{img_url}" class="vt-logo" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';"><div class="vt-logo" style="display:none;">{sembol[:3]}</div>'
+    return f'<div class="vt-logo">{sembol[:3]}</div>'
+
+@st.cache_data(ttl=300)
+def canli_haberler_getir():
+    piyasa_haber, hisse_haber = [], []
+    kaynaklar = [
+        ("piyasa", "".join(["https://", "news.google.", "com/rss/search?q=Borsa+Istanbul+OR+ekonomi+OR+enflasyon&hl=tr&gl=TR&ceid=TR:tr"])),
+        ("hisse", "".join(["https://", "news.google.", "com/rss/search?q=KAP+bildirimi+OR+hisse+senedi+OR+BIST+sirket&hl=tr&gl=TR&ceid=TR:tr"])),
+    ]
+    for tur, url in kaynaklar:
+        hedef_liste = piyasa_haber if tur == "piyasa" else hisse_haber
+        try:
+            r = requests.get(url, headers=TV_HEADERS, timeout=8)
+            if r.status_code == 200:
+                root = ET.fromstring(r.content)
+                for item in root.findall(".//item")[:10]:
+                    t_el = item.find("title")
+                    l_el = item.find("link")
+                    d_el = item.find("pubDate")
+                    if t_el is not None and t_el.text:
+                        baslik = t_el.text.strip()
+                        saat_str = d_el.text[17:22] if d_el is not None and d_el.text and len(d_el.text) >= 22 else "Güncel"
+                        hedef_liste.append({
+                            "baslik": baslik,
+                            "link": l_el.text.strip() if l_el is not None and l_el.text else "".join(["https://", "www.kap.", "org.tr"]),
+                            "saat": saat_str,
+                        })
+        except Exception:
+            pass
+    return piyasa_haber, hisse_haber
+
+@st.cache_data(ttl=300)
+def bb50_yukari_kesiyor_mu(hisse_kodu, canli_fiyat):
+    try:
+        df = yf.download(f"{hisse_kodu}.IS", period="4mo", interval="1d", progress=False)
+        if df.empty or len(df) < 51:
+            return False
+        kapanislar = df["Close"].squeeze().dropna()
+        if len(kapanislar) < 51:
+            return False
+        dun_50 = kapanislar.iloc[-51:-1]
+        dun_kapanis = float(kapanislar.iloc[-2])
+        dun_bb_ust = float(dun_50.mean() + 2 * dun_50.std(ddof=0))
+        bugun_49 = kapanislar.iloc[-50:-1].tolist() + [canli_fiyat]
+        ort_50 = sum(bugun_49) / 50.0
+        var_50 = sum((x - ort_50) ** 2 for x in bugun_49) / 50.0
+        bugun_bb_ust = ort_50 + 2 * (var_50 ** 0.5)
+        return (dun_kapanis <= dun_bb_ust) and (canli_fiyat > bugun_bb_ust)
+    except Exception:
+        return False
+
+@st.cache_data(ttl=45)
+def endeks_ve_kur_getir():
+    toplam_bist_tl, ilk30_tl, ilk50_tl = 0.0, 0.0, 0.0
+    try:
+        r_h = requests.post(
+            TV_SCAN_URL,
+            json={
+                "filter": [{"left": "exchange", "operation": "equal", "right": "BIST"}, {"left": "type", "operation": "equal", "right": "stock"}],
+                "markets": ["turkey"],
+                "symbols": {"query": {"types": []}, "tickers": []},
+                "columns": ["Value.Traded"],
+                "sort": {"sortBy": "Value.Traded", "sortOrder": "desc"},
+                "range": [0, 600],
+            },
+            headers=TV_HEADERS,
+            timeout=10,
+        )
+        if r_h.status_code == 200:
+            vals = [float(x["d"][0] or 0.0) for x in r_h.json().get("data", []) if x.get("d")]
+            toplam_bist_tl = sum(vals)
+            ilk30_tl = sum(vals[:30])
+            ilk50_tl = sum(vals[:50])
+    except Exception:
+        pass
+
+    veriler = {}
+    try:
+        r = requests.post(
+            TV_SCAN_URL,
+            json={"symbols": {"tickers": ["BIST:XU100", "BIST:XU030", "BIST:XU050", "BIST:XU030D1!"], "query": {"types": []}}, "columns": ["name", "close", "change", "volume"]},
+            headers=TV_HEADERS,
+            timeout=10,
+        )
+        if r.status_code == 200:
+            for item in r.json().get("data", []):
+                s = item.get("s", "")
+                d = item.get("d", [])
+                if len(d) >= 4 and d[1] is not None:
+                    f_val = float(d[1])
+                    k_val = float(d[3] or 0.0)
+                    if "XU100" in s:
+                        h_str = milyar_tl_formatla(toplam_bist_tl)
+                    elif "XU030D1!" in s:
+                        h_str = milyar_tl_formatla(k_val * f_val * 10) if k_val > 0 else milyar_tl_formatla(ilk30_tl)
+                    elif "XU030" in s:
+                        h_str = milyar_tl_formatla(ilk30_tl)
+                    else:
+                        h_str = milyar_tl_formatla(ilk50_tl)
+                    veriler[s] = {"fiyat": f_val, "degisim": float(d[2] or 0.0), "hacim": h_str}
+    except Exception:
+        pass
+
+    try:
+        r2 = requests.post(
+            TV_GLOBAL_URL,
+            json={"symbols": {"tickers": ["FX:USDTRY"], "query": {"types": []}}, "columns": ["name", "close", "change"]},
+            headers=TV_HEADERS,
+            timeout=10,
+        )
+        if r2.status_code == 200:
+            for item in r2.json().get("data", []):
+                d = item.get("d", [])
+                if len(d) >= 3 and d[1] is not None:
+                    veriler["FX:USDTRY"] = {"fiyat": float(d[1]), "degisim": float(d[2] or 0.0), "hacim": "Serbest Piyasa"}
+    except Exception:
+        pass
+
+    return veriler
+
+KOLON_LISTESI = [
+    "name", "close", "change", "relative_volume_10d_calc",
+    "high", "low", "volume", "ChaikinMoneyFlow",
+    "MoneyFlow", "RSI", "VWAP", "Value.Traded", "description", "logoid"
+]
+
+@st.cache_data(ttl=45)
+def tek_hisse_sorgula(sembol):
+    temiz = sembol.strip().upper().replace("#", "")
+    try:
+        r = requests.post(
+            TV_SCAN_URL,
+            json={"symbols": {"tickers": [f"BIST:{temiz}"], "query": {"types": []}}, "columns": KOLON_LISTESI},
+            headers=TV_HEADERS,
+            timeout=10,
+        )
+        if r.status_code == 200:
+            data = r.json().get("data", [])
+            if data and len(data[0].get("d", [])) >= 14:
+                return data[0]["d"]
+    except Exception:
+        pass
+    return None
+
+@st.cache_data(ttl=45)
+def coklu_hisse_sorgula(sembol_listesi):
+    if not sembol_listesi:
+        return []
+    tickers = [f"BIST:{s.strip().upper()}" for s in sembol_listesi]
+    try:
+        r = requests.post(
+            TV_SCAN_URL,
+            json={"symbols": {"tickers": tickers, "query": {"types": []}}, "columns": KOLON_LISTESI},
+            headers=TV_HEADERS,
+            timeout=10,
+        )
+        if r.status_code == 200:
+            return [item["d"] for item in r.json().get("data", []) if len(item.get("d", [])) >= 14]
+    except Exception:
+        pass
+    return []
 @st.cache_data(ttl=60)
 def piyasa_liderlerini_getir():
     temel_filtre = [
