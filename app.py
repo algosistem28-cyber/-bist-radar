@@ -43,7 +43,7 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], 
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
 }
 .block-container {
-    padding-top: 0.45rem !important;
+    padding-top: 0.4rem !important;
     padding-bottom: 1rem !important;
     max-width: 980px !important;
     margin: 0 auto !important;
@@ -56,11 +56,16 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], 
     border-radius: 10px !important;
     font-weight: 700 !important;
     font-size: 12.5px !important;
-    padding: 0.32rem 0.55rem !important;
+    padding: 0.34rem 0.6rem !important;
 }
 .stButton > button:hover, .stLinkButton > a:hover {
     background: #162b4d !important;
     border-color: #38bdf8 !important;
+    color: #ffffff !important;
+}
+.stButton > button[kind="primary"] {
+    background: linear-gradient(90deg, #0284c7 0%, #2563eb 100%) !important;
+    border: none !important;
     color: #ffffff !important;
 }
 
@@ -83,7 +88,6 @@ div[role="radiogroup"] label {
     font-size: 13px !important;
 }
 
-/* SOLA KAYDIRMALI (SWIPE) HİSSE SATIRI */
 .swipe-container {
     display: flex;
     overflow-x: auto;
@@ -129,13 +133,12 @@ div[role="radiogroup"] label {
 .sw-fav { background: #059669; }
 .sw-del { background: #dc2626; }
 
-/* ÜST AÇILIR CANLI ENDEKS BAR */
 details.endeks-accordion {
     background: #0b1426;
     border: 1px solid #1e3a5f;
     border-radius: 14px;
     padding: 8px 14px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 details.endeks-accordion summary {
     list-style: none;
@@ -212,6 +215,8 @@ details.endeks-accordion summary::-webkit-details-marker { display: none; }
 TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
 TV_GLOBAL_URL = "".join(["https://", "scanner.", "tradingview.", "com/global/scan"])
 TV_LOGO_BASE = "".join(["https://", "s3-symbol-logo.tradingview.", "com/"])
+RADYO7_STREAM_URL = "".join(["https://", "moondigitaledge.radyotvonline.", "net/radyo7/playlist.m3u8"])
+RADYO7_MP3_URL = "".join(["https://", "46.20.3.", "201:80/stream/25/"])
 TV_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
 def tam_tl_formatla(tl_deger):
@@ -454,68 +459,67 @@ def canli_tarama_yap():
     return tum_veriler, eslesme_sayaci
 
 def kapsamli_ai_analizi_uret(fiyat, degisim, rel_hacim, cmf, mfi, rsi, vwap, stop, alici_orani, onay_sayisi=1):
-    """Tahtacı maliyeti, alıcı-satıcı oranı, stop ve hedef seviyeleri içeren detaylı AI raporu."""
     puan = 50
     guclu, riskler = [], []
 
     if onay_sayisi >= 3:
         puan += 18
-        guclu.append("3 tarama modülünden tam onay aldı")
+        guclu.append("3 özel tarama modülünden tam teyit aldı")
     elif onay_sayisi == 2:
         puan += 10
-        guclu.append("2 farklı tarama modülünün kesişiminde")
+        guclu.append("2 farklı tarama modülünün kesişiminde yer alıyor")
 
     if rel_hacim >= 2.5:
-        puan += 12
-        guclu.append(f"işlem hacmi 10 günlük ortalamanın {rel_hacim:.2f} katına çıkarak kurumsal ilgi çekti")
+        puan += 13
+        guclu.append(f"işlem hacmi 10 günlük ortalamasının {rel_hacim:.2f} katına çıkarak yüksek kurumsal talep gördü")
     elif rel_hacim >= 1.4:
         puan += 7
-        guclu.append(f"ortalamanın {rel_hacim:.2f} katı hacim artışı var")
+        guclu.append(f"ortalamanın {rel_hacim:.2f} katı hacim artışıyla destekleniyor")
 
     if cmf >= 0.15:
         puan += 9
-        guclu.append(f"para akışı (+{cmf:.2f} CMF) güçlü alım yönünde")
+        guclu.append(f"para akışı (+{cmf:.2f} CMF) güçlü net alım yönünde")
     elif cmf < -0.05:
         puan -= 9
-        riskler.append(f"para çıkışı ({cmf:.2f} CMF) gözleniyor")
+        riskler.append(f"net para çıkışı ({cmf:.2f} CMF) izleniyor")
 
     if alici_orani >= 75:
         puan += 9
-        guclu.append(f"gün içi tahta hakimiyeti %{alici_orani} ile alıcılarda")
+        guclu.append(f"gün içi tahta kontrolü %{alici_orani} oranında alıcıların elinde")
     elif alici_orani < 45:
         puan -= 10
-        riskler.append(f"satıcı baskısı (%{100 - alici_orani}) ağır basıyor")
+        riskler.append(f"gün içi satıcı baskısı (%{100 - alici_orani}) ağırlıkta")
 
     if 52 <= rsi <= 70:
         puan += 6
-        guclu.append(f"RSI ({rsi}) sağlıklı trend bölgesinde")
+        guclu.append(f"RSI ({rsi}) ve MFI ({mfi}) sağlıklı yükseliş momentumunda")
     elif rsi > 75:
         puan -= 7
-        riskler.append(f"RSI ({rsi}) aşırı alım bölgesinde, kâr realizasyonu gelebilir")
+        riskler.append(f"RSI ({rsi}) aşırı alım bölgesinde; kısa vadeli düzeltme riski var")
 
     maliyet_fark = ((fiyat - vwap) / vwap * 100) if vwap > 0 else 0.0
     if fiyat > vwap:
         puan += 6
-        guclu.append(f"fiyat tahtacı maliyetinin ({vwap:.2f} ₺) %{maliyet_fark:.1f} üzerinde güçlü duruyor")
+        guclu.append(f"fiyat tahtacı ağırlıklı maliyetinin ({vwap:.2f} ₺) %{maliyet_fark:.1f} üzerinde kalıcı")
     else:
         puan -= 8
         riskler.append(f"fiyat tahtacı maliyetinin ({vwap:.2f} ₺) altında zayıf seyrediyor")
 
     puan = max(10, min(99, puan))
-    hedef_1 = round(fiyat * 1.035, 2)
-    hedef_2 = round(fiyat * 1.075, 2)
+    hedef_1 = round(fiyat * 1.038, 2)
+    hedef_2 = round(fiyat * 1.080, 2)
 
     if puan >= 80:
-        karar = "🟢 GÜÇLÜ ALIM İVMESİ (TAHTACI DESTEKLİ)"
+        karar = "🟢 ÇOK GÜÇLÜ ALIM İVMESİ (KURUMSAL DESTEKLİ)"
     elif puan >= 65:
-        karar = "🟢 POZİTİF TREND (MALİYET ÜSTÜ)"
+        karar = "🟢 POZİTİF TREND (TAHTACI MALİYETİ ÜSTÜNDE)"
     elif puan >= 45:
-        karar = "🟡 NÖTR / İZLEME BÖLGESİ"
+        karar = "🟡 DENGELİ / YAKIN İZLEME BÖLGESİ"
     else:
-        karar = "🔴 SATIŞ BASKILI / DİKKAT"
+        karar = "🔴 SATIŞ BASKILI / RİSKLİ GÖRÜNÜM"
 
-    yorum = (", ".join(guclu).capitalize() + ".") if guclu else "Göstergeler yatay ve dengeli seyrediyor."
-    uyari = (" ⚠️ Risk Notu: " + "; ".join(riskler) + ".") if riskler else f" 🛡️ Tahtacı maliyeti ({vwap:.2f} ₺) korunduğu sürece {stop:.2f} ₺ kesin stop ile {hedef_1:.2f} ₺ - {hedef_2:.2f} ₺ bandı hedeflenebilir."
+    yorum = (", ".join(guclu).capitalize() + ".") if guclu else "Teknik göstergeler dengeli ve yatay seyrediyor."
+    uyari = (" ⚠️ Dikkat Edilmesi Gerekenler: " + "; ".join(riskler) + ".") if riskler else f" 🛡️ Strateji: {vwap:.2f} ₺ tahtacı maliyeti üzerinde tutundukça {stop:.2f} ₺ kesin stop seviyesiyle {hedef_1:.2f} ₺ ve {hedef_2:.2f} ₺ dirençleri takip edilebilir."
     return puan, karar, yorum + uyari, hedef_1, hedef_2
 
 @st.cache_data(ttl=120)
@@ -554,13 +558,14 @@ def hisse_mum_grafigi_ciz(sembol, periyot="3mo"):
     except Exception:
         return None
 
-# KALICI LİSTE YÖNETİMİ (SİLİNEN HİSSE ASLA GERİ GELMEZ)
 if "takip_listesi" not in st.session_state:
     st.session_state.takip_listesi = ["ORZAX", "ISSEN", "DEVA", "THYAO", "ASELS"]
 if "alarmlar" not in st.session_state:
     st.session_state.alarmlar = {}
 if "islenen_komut_id" not in st.session_state:
     st.session_state.islenen_komut_id = ""
+if "aktif_sayfa" not in st.session_state:
+    st.session_state.aktif_sayfa = "🏠 Anasayfa"
 
 qp = st.query_params
 if "sw_act" in qp and "sw_sym" in qp:
@@ -572,7 +577,7 @@ if "sw_act" in qp and "sw_sym" in qp:
         bulunan_sw = tek_hisse_sorgula(sym)
         if act == "analiz" and bulunan_sw:
             st.session_state.secili_veri = bulunan_sw
-            st.session_state.analiz_acik = True
+            st.session_state.aktif_sayfa = "📊 Analiz Detay"
         elif act == "alarm" and bulunan_sw:
             f_val = float(bulunan_sw[1] or 0.0)
             st.session_state.alarmlar[sym] = round(f_val * 1.03, 2)
@@ -586,13 +591,66 @@ if "sw_act" in qp and "sw_sym" in qp:
             st.toast(f"🗑️ #{sym} listeden kalıcı olarak çıkarıldı!")
     st.query_params.clear()
 
+# 1. EN ÜSTTE BELİRGİN CANLI DİJİTAL SAAT & RADYO 7 CANLI YAYIN BARI
+components.html(f"""
+<div style="background:linear-gradient(90deg, #091326 0%, #0e203d 100%); border:1px solid #1e3a5f; border-radius:12px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; font-family:sans-serif; color:#f8fafc;">
+  <div style="display:flex; align-items:center; gap:8px;">
+    <span style="font-size:15px; font-weight:900; color:#38bdf8; letter-spacing:0.5px;">⚡ BIST AI RADAR</span>
+    <span id="led_clock" style="font-family:'Courier New', monospace; font-size:18px; font-weight:900; color:#34d399; background:#040811; padding:3px 10px; border-radius:7px; border:1px solid #10b981; box-shadow:0 0 8px rgba(16,185,129,0.3);">00:00:00</span>
+  </div>
+  <div style="display:flex; align-items:center; gap:6px;">
+    <span style="font-size:11px; font-weight:800; color:#fbbf24;">📻 Radyo 7</span>
+    <audio controls preload="none" style="height:28px; width:135px; border-radius:8px;">
+      <source src="{RADYO7_MP3_URL}" type="audio/mpeg">
+      <source src="{RADYO7_STREAM_URL}" type="application/x-mpegURL">
+    </audio>
+  </div>
+</div>
+<script>
+  function updateClock() {{
+    const now = new Date();
+    const t = now.toLocaleTimeString('tr-TR', {{ timeZone: 'Europe/Istanbul', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }});
+    const el = document.getElementById('led_clock');
+    if (el) el.textContent = t + ' TSİ';
+  }}
+  setInterval(updateClock, 1000);
+  updateClock();
+</script>
+""", height=56)
+
+# 2. GERİ BUTONU & ANA EKRANA EKLE BARI (HER SAYFADAN TEK TIKLA GERİ DÖNÜŞ)
+nav_b1, nav_b2, nav_b3 = st.columns([1.3, 1.5, 0.7])
+with nav_b1:
+    if st.session_state.aktif_sayfa != "🏠 Anasayfa":
+        if st.button("⬅️ Geri Dön", use_container_width=True, type="primary"):
+            st.session_state.aktif_sayfa = "🏠 Anasayfa"
+            st.rerun()
+    else:
+        if st.button("🏠 Ana Sayfa", use_container_width=True):
+            st.session_state.aktif_sayfa = "🏠 Anasayfa"
+            st.rerun()
+with nav_b2:
+    if st.button("📲 Ana Ekrana Ekle", use_container_width=True):
+        st.session_state.ana_ekran_rehber = not st.session_state.get("ana_ekran_rehber", False)
+with nav_b3:
+    if st.button("🔄", use_container_width=True, help="Canlı Verileri Yenile"):
+        st.cache_data.clear()
+        st.rerun()
+
+if st.session_state.get("ana_ekran_rehber", False):
+    st.info(
+        "📲 **Telefon Ana Ekranına Uygulama Gibi Ekleme:**\n"
+        "- **Android (Chrome / Telegram):** Sağ üstteki **üç nokta (`⋮`)** menüsüne basın ➔ **'Ana ekrana ekle'** seçeneğine tıklayın.\n"
+        "- **iPhone (Safari):** Alt ortadaki **Paylaş (`⬆️`)** simgesine basın ➔ **'Ana Ekrana Ekle'** seçeneğine tıklayın."
+    )
+
 simdi_tr = datetime.now(TR_SAAT)
 saat_etiketi = simdi_tr.strftime("%H:%M:%S")
 endeksler = endeks_ve_kur_getir()
 tum_veriler, eslesme_sayaci = canli_tarama_yap()
 takip_verileri = coklu_hisse_sorgula(st.session_state.takip_listesi)
 
-# 1. EN ÜSTTE AÇILIR CANLI ENDEKSLER KUTUSU (BIST 100 ANA GÖRÜNÜR • TIKLAYINCA BIST 30 / VİOP 30 / DOLAR AÇILIR)
+# 3. AÇILIR CANLI ENDEKSLER KUTUSU (BIST 100 + BIST 30 + VİOP 30)
 xu100 = endeksler.get("BIST:XU100", {"fiyat": 0.0, "degisim": 0.0, "hacim": "Veri Bekleniyor"})
 xu100_renk = "#34d399" if xu100["degisim"] >= 0 else "#f87171"
 xu100_arti = "+" if xu100["degisim"] > 0 else ""
@@ -640,7 +698,7 @@ st.markdown(f"""
         <span style="font-weight:800; font-size:15px; color:#f8fafc;">{xu100['fiyat']:,.1f}</span>
         <span class="badge-up" style="color:{xu100_renk};">{xu100_arti}{xu100['degisim']:.2f}%</span>
       </div>
-      <div style="font-size:10.5px; color:#38bdf8; font-family:'Courier New', monospace; margin-top:2px;">🕒 {saat_etiketi} • 1sn</div>
+      <div style="font-size:10.5px; color:#38bdf8; margin-top:2px;">Canlı Piyasa • 1sn</div>
     </div>
   </summary>
   <div style="margin-top:8px;">
@@ -649,37 +707,36 @@ st.markdown(f"""
 </details>
 """, unsafe_allow_html=True)
 
-# 2. ARAMA KUTUSU & ALARMLARIM / YENİLE BARI
-ac1, ac2, ac3 = st.columns([3.2, 1.3, 0.8])
+# 4. ARAMA KUTUSU & ALARMLARIM
+ac1, ac2 = st.columns([3.2, 1.4])
 with ac1:
-    aranan = st.text_input("Hisse ara...", placeholder="🔍 Hisse ara (Örn: THYAO, ORZAX, SASA)...", label_visibility="collapsed")
+    aranan = st.text_input("Hisse ara...", placeholder="🔍 Hisse ara ve AI Analiz aç (Örn: THYAO, ORZAX)...", label_visibility="collapsed")
 with ac2:
     if st.button(f"🔔 Alarmlarım ({len(st.session_state.alarmlar)})", use_container_width=True):
         st.session_state.aktif_sayfa = "🔔 Alarmlarım"
-with ac3:
-    if st.button("🔄", use_container_width=True, help="Canlı Verileri Yenile"):
-        st.cache_data.clear()
         st.rerun()
 
 if aranan.strip():
     bulunan = tek_hisse_sorgula(aranan)
     if bulunan:
         st.session_state.secili_veri = bulunan
-        st.session_state.analiz_acik = True
+        st.session_state.aktif_sayfa = "📊 Analiz Detay"
 
-# 3. GEZİNME SEKMELERİ
+# 5. GEZİNME SEKMELERİ
 nav_secenekler = ["🏠 Anasayfa", "🐋 Taramalarım", "🏆 Liderler 30", "🔔 Alarmlarım"]
-if "aktif_sayfa" not in st.session_state:
-    st.session_state.aktif_sayfa = "🏠 Anasayfa"
-
-secilen_sayfa = st.radio(
-    "Menü:",
-    nav_secenekler,
-    index=nav_secenekler.index(st.session_state.aktif_sayfa) if st.session_state.aktif_sayfa in nav_secenekler else 0,
-    horizontal=True,
-    label_visibility="collapsed",
-)
-st.session_state.aktif_sayfa = secilen_sayfa
+if st.session_state.aktif_sayfa in nav_secenekler:
+    secilen_sayfa = st.radio(
+        "Menü:",
+        nav_secenekler,
+        index=nav_secenekler.index(st.session_state.aktif_sayfa),
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+    if secilen_sayfa != st.session_state.aktif_sayfa:
+        st.session_state.aktif_sayfa = secilen_sayfa
+        st.rerun()
+else:
+    secilen_sayfa = st.session_state.aktif_sayfa
 
 def sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False):
     hisse = str(d[0]).strip().upper()
@@ -733,8 +790,8 @@ def sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False):
     </div>
     """, unsafe_allow_html=True)
 
-# KAPSAMLI AI ANALİZ & MUM GRAFİĞİ PANELİ
-if st.session_state.get("secili_veri"):
+# SAYFA: ÖZEL DETAYLI AI ANALİZ & GRAFİK SAYFASI (ÜSTTE GERİ BUTONLU)
+if secilen_sayfa == "📊 Analiz Detay" and st.session_state.get("secili_veri"):
     sd = st.session_state.secili_veri
     s_hisse = str(sd[0]).strip().upper()
     s_fiyat = float(sd[1] or 0.0)
@@ -756,46 +813,56 @@ if st.session_state.get("secili_veri"):
         s_fiyat, s_deg, s_rel, s_cmf, s_mfi, s_rsi, s_vwap, s_stop, s_alici, eslesme_sayaci.get(s_hisse, 1)
     )
 
-    with st.expander(f"🤖 #{s_hisse} Detaylı AI Analiz & Mum Grafiği (Skor: {ai_puan}/100)", expanded=st.session_state.get("analiz_acik", False)):
-        st.markdown(f"""
-        <div class="ai-panel">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-            <span style="font-weight:800; color:#38bdf8; font-size:16px;">#{s_hisse} • {s_fiyat:,.2f} ₺</span>
-            <span style="background:#064e3b; color:#34d399; padding:3px 9px; border-radius:7px; font-weight:800;">AI SKOR: {ai_puan}/100</span>
-          </div>
-          <div style="font-size:13px; font-weight:800; color:#f8fafc; margin-bottom:6px;">{ai_karar}</div>
-          <div class="ai-grid">
-            <div class="ai-metric">
-              <div style="font-size:10.5px; color:#94a3b8;">⚖️ ALICI / SATICI BASKISI</div>
-              <div style="font-size:13px; font-weight:800; color:#34d399;">%{s_alici} Alıcı <span style="color:#64748b;">/</span> <span style="color:#f87171;">%{s_satici} Satıcı</span></div>
-            </div>
-            <div class="ai-metric">
-              <div style="font-size:10.5px; color:#94a3b8;">🧭 TAHTACI MALİYETİ (VWAP)</div>
-              <div style="font-size:13px; font-weight:800; color:#38bdf8;">{s_vwap:.2f} ₺</div>
-            </div>
-            <div class="ai-metric">
-              <div style="font-size:10.5px; color:#94a3b8;">🛑 KESİN STOP SEVİYESİ</div>
-              <div style="font-size:13px; font-weight:800; color:#f87171;">{s_stop:.2f} ₺</div>
-            </div>
-            <div class="ai-metric">
-              <div style="font-size:10.5px; color:#94a3b8;">🎯 1. & 2. HEDEF BÖLGESİ</div>
-              <div style="font-size:13px; font-weight:800; color:#fbbf24;">{h1:.2f} ₺ • {h2:.2f} ₺</div>
-            </div>
-          </div>
-          <div style="font-size:12px; color:#94a3b8; margin-bottom:5px;">
-            💰 Hacim: <b style="color:#34d399;">{tam_tl_formatla(s_hacim)}</b> ({s_rel:.2f}X) &nbsp;|&nbsp; RSI: <b>{s_rsi}</b> &nbsp;|&nbsp; CMF: <b>{s_cmf:+.2f}</b>
-          </div>
-          <div style="font-size:13px; color:#e2e8f0; line-height:1.45;">{ai_yorum}</div>
+    st.markdown(f"""
+    <div class="ai-panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+        <span style="font-weight:800; color:#38bdf8; font-size:17px;">🤖 #{s_hisse} • {s_fiyat:,.2f} ₺</span>
+        <span style="background:#064e3b; color:#34d399; padding:3px 10px; border-radius:7px; font-weight:800;">AI SKOR: {ai_puan}/100</span>
+      </div>
+      <div style="font-size:13px; font-weight:800; color:#f8fafc; margin-bottom:6px;">{ai_karar}</div>
+      <div class="ai-grid">
+        <div class="ai-metric">
+          <div style="font-size:10.5px; color:#94a3b8;">⚖️ ALICI / SATICI BASKISI</div>
+          <div style="font-size:13px; font-weight:800; color:#34d399;">%{s_alici} Alıcı <span style="color:#64748b;">/</span> <span style="color:#f87171;">%{s_satici} Satıcı</span></div>
         </div>
-        """, unsafe_allow_html=True)
+        <div class="ai-metric">
+          <div style="font-size:10.5px; color:#94a3b8;">🧭 TAHTACI MALİYETİ (VWAP)</div>
+          <div style="font-size:13px; font-weight:800; color:#38bdf8;">{s_vwap:.2f} ₺</div>
+        </div>
+        <div class="ai-metric">
+          <div style="font-size:10.5px; color:#94a3b8;">🛑 KESİN STOP SEVİYESİ</div>
+          <div style="font-size:13px; font-weight:800; color:#f87171;">{s_stop:.2f} ₺</div>
+        </div>
+        <div class="ai-metric">
+          <div style="font-size:10.5px; color:#94a3b8;">🎯 1. & 2. HEDEF BÖLGESİ</div>
+          <div style="font-size:13px; font-weight:800; color:#fbbf24;">{h1:.2f} ₺ • {h2:.2f} ₺</div>
+        </div>
+      </div>
+      <div style="font-size:12px; color:#94a3b8; margin-bottom:6px;">
+        💰 Hacim: <b style="color:#34d399;">{tam_tl_formatla(s_hacim)}</b> ({s_rel:.2f}X) &nbsp;|&nbsp; RSI: <b>{s_rsi}</b> &nbsp;|&nbsp; MFI: <b>{s_mfi}</b> &nbsp;|&nbsp; CMF: <b>{s_cmf:+.2f}</b>
+      </div>
+      <div style="font-size:13px; color:#e2e8f0; line-height:1.45;">{ai_yorum}</div>
+    </div>
+    """, unsafe_allow_html=True)
 
-        g_periyot = st.radio("Periyot:", ["1mo", "3mo", "6mo", "1y"], index=1, horizontal=True, label_visibility="collapsed")
-        fig = hisse_mum_grafigi_ciz(s_hisse, g_periyot)
-        if fig:
-            st.plotly_chart(fig, use_container_width=True)
+    ab1, ab2 = st.columns(2)
+    with ab1:
+        if st.button(f"⭐ #{s_hisse} Favorilere Ekle", use_container_width=True):
+            if s_hisse not in st.session_state.takip_listesi:
+                st.session_state.takip_listesi.append(s_hisse)
+                st.toast(f"⭐ #{s_hisse} Favorilere eklendi!")
+    with ab2:
+        if st.button(f"🔔 {h1:.2f} ₺ Hedef Alarmı Kur", use_container_width=True):
+            st.session_state.alarmlar[s_hisse] = h1
+            st.toast(f"🔔 #{s_hisse} için {h1:.2f} ₺ alarmı kuruldu!")
+
+    g_periyot = st.radio("Periyot:", ["1mo", "3mo", "6mo", "1y"], index=1, horizontal=True, label_visibility="collapsed")
+    fig = hisse_mum_grafigi_ciz(s_hisse, g_periyot)
+    if fig:
+        st.plotly_chart(fig, use_container_width=True)
 
 # SAYFA 1: ANASAYFA
-if secilen_sayfa == "🏠 Anasayfa":
+elif secilen_sayfa == "🏠 Anasayfa":
     st.markdown(f'<div style="display:flex; justify-content:space-between; align-items:center; margin:4px 2px 6px 2px;"><span style="font-size:15px; font-weight:800; color:#f8fafc;">⭐ Favorites <span style="color:#38bdf8; font-size:12px;">({len(takip_verileri)})</span></span><span style="font-size:11px; color:#64748b;">👈 Analiz / Sil için sola kaydırın</span></div>', unsafe_allow_html=True)
     if not takip_verileri:
         st.info("Favori listeniz boş. Yukarıdaki arama kutusundan hisse ekleyebilirsiniz.")
