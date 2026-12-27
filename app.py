@@ -133,22 +133,13 @@ div[role="radiogroup"] label {
 .sw-fav { background: #059669; }
 .sw-del { background: #dc2626; }
 
-details.endeks-accordion {
+.endeks-box {
     background: #0b1426;
     border: 1px solid #1e3a5f;
-    border-radius: 14px;
-    padding: 8px 14px;
-    margin-bottom: 8px;
+    border-radius: 12px;
+    padding: 9px 13px;
+    margin-bottom: 6px;
 }
-details.endeks-accordion summary {
-    list-style: none;
-    cursor: pointer;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-details.endeks-accordion summary::-webkit-details-marker { display: none; }
-
 .vt-logo {
     width: 36px;
     height: 36px;
@@ -216,7 +207,6 @@ TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"
 TV_GLOBAL_URL = "".join(["https://", "scanner.", "tradingview.", "com/global/scan"])
 TV_LOGO_BASE = "".join(["https://", "s3-symbol-logo.tradingview.", "com/"])
 RADYO7_HTTPS_URL = "".join(["https://", "moondigitaledge.radyotvonline.", "net/radyo7/playlist.m3u8"])
-RADYO7_ALT_URL = "".join(["https://", "radyo7.radyotvonline.", "net/radyo7"])
 APP_FULL_URL = "".join(["https://", "balina.streamlit.", "app"])
 TV_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
@@ -559,8 +549,14 @@ def hisse_mum_grafigi_ciz(sembol, periyot="3mo"):
     except Exception:
         return None
 
+# KALICI LİSTE & KOMUT YÖNETİMİ (URL PARAMETRESİYLE SENKRONİZE)
+qp = st.query_params
 if "takip_listesi" not in st.session_state:
-    st.session_state.takip_listesi = ["ORZAX", "ISSEN", "DEVA", "THYAO", "ASELS"]
+    if "favs" in qp and qp["favs"]:
+        st.session_state.takip_listesi = [x.strip().upper() for x in qp["favs"].split(",") if x.strip()]
+    else:
+        st.session_state.takip_listesi = ["ORZAX", "ISSEN", "DEVA"]
+
 if "alarmlar" not in st.session_state:
     st.session_state.alarmlar = {}
 if "islenen_komut_id" not in st.session_state:
@@ -568,7 +564,9 @@ if "islenen_komut_id" not in st.session_state:
 if "aktif_sayfa" not in st.session_state:
     st.session_state.aktif_sayfa = "🏠 Anasayfa"
 
-qp = st.query_params
+def favs_param_str():
+    return ",".join(st.session_state.takip_listesi)
+
 if "sw_act" in qp and "sw_sym" in qp:
     komut_id = f"{qp.get('sw_act')}_{qp.get('sw_sym')}_{qp.get('sw_ts', '')}"
     if komut_id != st.session_state.islenen_komut_id:
@@ -586,17 +584,19 @@ if "sw_act" in qp and "sw_sym" in qp:
         elif act == "ekle":
             if sym not in st.session_state.takip_listesi:
                 st.session_state.takip_listesi.append(sym)
-                st.toast(f"⭐ #{sym} Favorilere eklendi!")
+                st.toast(f"⭐ #{sym} Favorilere kalıcı eklendi!")
         elif act == "cikar":
             st.session_state.takip_listesi = [x for x in st.session_state.takip_listesi if x != sym]
-            st.toast(f"🗑️ #{sym} listeden kalıcı olarak çıkarıldı!")
+            st.toast(f"🗑️ #{sym} listeden kalıcı olarak silindi!")
     st.query_params.clear()
+    if st.session_state.takip_listesi:
+        st.query_params["favs"] = favs_param_str()
 
-# 1. EN ÜSTTE BELİRGİN CANLI DİJİTAL SAAT + SAĞ KÖŞEDE ÇALIŞAN CANLI RADYO 7 + ANA EKRAN BUTONU
+# 1. EN ÜSTTE BELİRGİN CANLI DİJİTAL SAAT + RADYO 7 + ANA EKRAN BUTONU
 components.html(f"""
 <script src="https://jsdelivr.net"></script>
 <div style="background:linear-gradient(90deg, #081224 0%, #0d1f3d 100%); border:1px solid #1e3a5f; border-radius:12px; padding:8px 12px; display:flex; justify-content:space-between; align-items:center; font-family:sans-serif; color:#f8fafc; gap:6px;">
-  <div style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+  <div style="display:flex; align-items:center; gap:7px;">
     <span style="font-size:14px; font-weight:900; color:#38bdf8;">⚡ BIST AI</span>
     <span id="led_clock" style="font-family:'Courier New', monospace; font-size:16px; font-weight:900; color:#34d399; background:#040811; padding:3px 8px; border-radius:7px; border:1px solid #10b981;">00:00:00</span>
   </div>
@@ -646,34 +646,21 @@ components.html(f"""
     }}
   }}
 </script>
-""", height=56)
+""", height=54)
 
-# 2. GERİ DÖN & ANA EKRAN REHBERİ BARI
-nav_b1, nav_b2, nav_b3 = st.columns([1.4, 1.5, 0.6])
+# 2. KOMPAKT GERİ DÖN & YENİLE BARI
+nav_b1, nav_b2 = st.columns([3.5, 0.7])
 with nav_b1:
     if st.session_state.aktif_sayfa != "🏠 Anasayfa":
-        if st.button("⬅️ Geri Dön", use_container_width=True, type="primary"):
+        if st.button("⬅️ Ana Ekrana Geri Dön", use_container_width=True, type="primary"):
             st.session_state.aktif_sayfa = "🏠 Anasayfa"
             st.rerun()
     else:
-        if st.button("🏠 Ana Sayfa", use_container_width=True):
-            st.session_state.aktif_sayfa = "🏠 Anasayfa"
-            st.rerun()
+        st.markdown('<div style="padding:5px 4px; font-size:12px; color:#64748b;">Canlı Piyasa Özeti & Favori Takip Listesi</div>', unsafe_allow_html=True)
 with nav_b2:
-    if st.button("📲 Ana Ekrana Nasıl Eklenir?", use_container_width=True):
-        st.session_state.ana_ekran_rehber = not st.session_state.get("ana_ekran_rehber", False)
-with nav_b3:
-    if st.button("🔄", use_container_width=True, help="Canlı Verileri Yenile"):
+    if st.button("🔄", use_container_width=True, help="Yenile"):
         st.cache_data.clear()
         st.rerun()
-
-if st.session_state.get("ana_ekran_rehber", False):
-    st.info(
-        "📲 **Telefon Ana Ekranına Uygulama Gibi Ekleme:**\n"
-        "1. Önce en üst sağdaki mavi **`📲 Ana Ekran`** butonuna basarak uygulamayı telefonunuzun kendi tarayıcısında (Chrome veya Safari) açın.\n"
-        "2. **Android (Chrome):** Sağ üstteki **üç nokta (`⋮`)** ➔ **'Ana ekrana ekle'** seçeneğine dokunun.\n"
-        "3. **iPhone (Safari):** Alt ortadaki **Paylaş (`⬆️`)** ➔ **'Ana Ekrana Ekle'** seçeneğine dokunun."
-    )
 
 simdi_tr = datetime.now(TR_SAAT)
 saat_etiketi = simdi_tr.strftime("%H:%M:%S")
@@ -681,62 +668,53 @@ endeksler = endeks_ve_kur_getir()
 tum_veriler, eslesme_sayaci = canli_tarama_yap()
 takip_verileri = coklu_hisse_sorgula(st.session_state.takip_listesi)
 
-# 3. AÇILIR CANLI ENDEKSLER KUTUSU (BIST 100 + BIST 30 + VİOP 30)
+# 3. CANLI ENDEKSLER KUTUSU (BIST 100 + TIKLANINCA AÇILAN BIST 30 / BIST 50 / VİOP 30)
 xu100 = endeksler.get("BIST:XU100", {"fiyat": 0.0, "degisim": 0.0, "hacim": "Veri Bekleniyor"})
 xu100_renk = "#34d399" if xu100["degisim"] >= 0 else "#f87171"
 xu100_arti = "+" if xu100["degisim"] > 0 else ""
 
-alt_satirlar_html = ""
-for e_kod, e_ad, e_alt in [
-    ("BIST:XU030", "BIST 30", "XU030 • Endeks Hacmi"),
-    ("BIST:XU050", "BIST 50", "XU050 • Endeks Hacmi"),
-    ("BIST:XU030D1!", "VİOP 30", "XU030D1! • Vadeli Hacim"),
-    ("FX:USDTRY", "DOLAR / TL", "USDTRY • Serbest Piyasa"),
-]:
-    ev = endeksler.get(e_kod)
-    if ev:
-        er = "#34d399" if ev["degisim"] >= 0 else "#f87171"
-        ea = "+" if ev["degisim"] > 0 else ""
-        f_fmt = f"{ev['fiyat']:,.2f} ₺" if "FX" in e_kod else f"{ev['fiyat']:,.1f}"
-        alt_satirlar_html += f"""
-        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 2px; border-top:1px solid #16243d;">
-          <div style="display:flex; align-items:center; gap:9px;">
-            <div class="vt-logo" style="width:28px; height:28px; font-size:9.5px; background:#122544;">{e_ad[:4]}</div>
-            <div>
-              <div style="font-weight:800; font-size:13px; color:#f8fafc;">{e_ad}</div>
-              <div style="font-size:11px; color:#64748b;">{e_alt} • <span style="color:#38bdf8; font-weight:700;">{ev['hacim']}</span></div>
-            </div>
-          </div>
-          <div style="text-align:right;">
-            <span style="font-weight:800; font-size:13.5px; color:#f8fafc;">{f_fmt}</span>
-            <span style="font-size:11.5px; font-weight:800; color:{er}; margin-left:6px;">{ea}{ev['degisim']:.2f}%</span>
-          </div>
-        </div>
-        """
-
 st.markdown(f"""
-<details class="endeks-accordion">
-  <summary>
+<div class="endeks-box">
+  <div style="display:flex; justify-content:space-between; align-items:center;">
     <div style="display:flex; align-items:center; gap:10px;">
       <div class="vt-logo" style="width:32px; height:32px; font-size:10px; background:#0f2942; border-color:#38bdf8;">BIST</div>
       <div>
-        <div style="font-weight:800; font-size:14px; color:#f8fafc;">BIST 100 <span style="font-size:11px; color:#38bdf8;">▾ Tüm Endeksler</span></div>
+        <div style="font-weight:800; font-size:14px; color:#f8fafc;">BIST 100</div>
         <div style="font-size:11px; color:#94a3b8;">💰 Hacim: <span style="color:#34d399; font-weight:800;">{xu100['hacim']}</span></div>
       </div>
     </div>
     <div style="text-align:right;">
-      <div style="display:flex; align-items:center; justify-content:flex-end; gap:6px;">
-        <span style="font-weight:800; font-size:15px; color:#f8fafc;">{xu100['fiyat']:,.1f}</span>
-        <span class="badge-up" style="color:{xu100_renk};">{xu100_arti}{xu100['degisim']:.2f}%</span>
-      </div>
-      <div style="font-size:10.5px; color:#38bdf8; margin-top:2px;">Canlı Piyasa • 1sn</div>
+      <span style="font-weight:800; font-size:15px; color:#f8fafc;">{xu100['fiyat']:,.1f}</span>
+      <span class="badge-up" style="color:{xu100_renk}; margin-left:6px;">{xu100_arti}{xu100['degisim']:.2f}%</span>
     </div>
-  </summary>
-  <div style="margin-top:8px;">
-    {alt_satirlar_html}
   </div>
-</details>
+</div>
 """, unsafe_allow_html=True)
+
+with st.expander("📊 Tüm Endeksleri Göster (BIST 30 • BIST 50 • VİOP 30 • Dolar)", expanded=False):
+    for e_kod, e_ad, e_alt in [
+        ("BIST:XU030", "BIST 30", "XU030 • Endeks Hacmi"),
+        ("BIST:XU050", "BIST 50", "XU050 • Endeks Hacmi"),
+        ("BIST:XU030D1!", "VİOP 30", "XU030D1! • Vadeli Hacim"),
+        ("FX:USDTRY", "DOLAR / TL", "USDTRY • Serbest Piyasa"),
+    ]:
+        ev = endeksler.get(e_kod)
+        if ev:
+            er = "#34d399" if ev["degisim"] >= 0 else "#f87171"
+            ea = "+" if ev["degisim"] > 0 else ""
+            f_fmt = f"{ev['fiyat']:,.2f} ₺" if "FX" in e_kod else f"{ev['fiyat']:,.1f}"
+            st.markdown(f"""
+            <div style="display:flex; justify-content:space-between; align-items:center; padding:7px 4px; border-bottom:1px solid #16243d;">
+              <div>
+                <div style="font-weight:800; font-size:13px; color:#f8fafc;">{e_ad}</div>
+                <div style="font-size:11px; color:#64748b;">{e_alt} • <span style="color:#38bdf8; font-weight:700;">{ev['hacim']}</span></div>
+              </div>
+              <div style="text-align:right;">
+                <span style="font-weight:800; font-size:13.5px; color:#f8fafc;">{f_fmt}</span>
+                <span style="font-size:11.5px; font-weight:800; color:{er}; margin-left:6px;">{ea}{ev['degisim']:.2f}%</span>
+              </div>
+            </div>
+            """, unsafe_allow_html=True)
 
 # 4. ARAMA KUTUSU & ALARMLARIM
 ac1, ac2 = st.columns([3.2, 1.4])
@@ -783,17 +761,18 @@ def sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False):
     arti = "+" if degisim > 0 else ""
     logo_html = logo_html_uret(hisse, logoid)
     ts_now = int(datetime.now().timestamp())
+    f_param = f"&favs={favs_param_str()}" if st.session_state.takip_listesi else ""
 
     ucuncu_buton = (
-        f'<a href="?sw_act=cikar&sw_sym={hisse}&sw_ts={ts_now}" target="_self" class="sw-btn sw-del"><span>🗑️</span><span>Sil</span></a>'
+        f'<a href="?sw_act=cikar&sw_sym={hisse}&sw_ts={ts_now}{f_param}" target="_self" class="sw-btn sw-del"><span>🗑️</span><span>Sil</span></a>'
         if silinebilir_favori
-        else f'<a href="?sw_act=ekle&sw_sym={hisse}&sw_ts={ts_now}" target="_self" class="sw-btn sw-fav"><span>⭐</span><span>Ekle</span></a>'
+        else f'<a href="?sw_act=ekle&sw_sym={hisse}&sw_ts={ts_now}{f_param}" target="_self" class="sw-btn sw-fav"><span>⭐</span><span>Ekle</span></a>'
     )
 
     st.markdown(f"""
     <div class="swipe-container">
       <div class="swipe-main">
-        <a href="?sw_act=analiz&sw_sym={hisse}&sw_ts={ts_now}" target="_self" style="display:flex; align-items:center; gap:10px; text-decoration:none; overflow:hidden; flex:1;">
+        <a href="?sw_act=analiz&sw_sym={hisse}&sw_ts={ts_now}{f_param}" target="_self" style="display:flex; align-items:center; gap:10px; text-decoration:none; overflow:hidden; flex:1;">
           {logo_html}
           <div style="overflow:hidden;">
             <div style="display:flex; align-items:center; gap:6px;">
@@ -814,8 +793,8 @@ def sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False):
         </div>
       </div>
       <div class="swipe-actions">
-        <a href="?sw_act=analiz&sw_sym={hisse}&sw_ts={ts_now}" target="_self" class="sw-btn sw-analiz"><span>🤖</span><span>Analiz</span></a>
-        <a href="?sw_act=alarm&sw_sym={hisse}&sw_ts={ts_now}" target="_self" class="sw-btn sw-alarm"><span>🔔</span><span>Alarm</span></a>
+        <a href="?sw_act=analiz&sw_sym={hisse}&sw_ts={ts_now}{f_param}" target="_self" class="sw-btn sw-analiz"><span>🤖</span><span>Analiz</span></a>
+        <a href="?sw_act=alarm&sw_sym={hisse}&sw_ts={ts_now}{f_param}" target="_self" class="sw-btn sw-alarm"><span>🔔</span><span>Alarm</span></a>
         {ucuncu_buton}
       </div>
     </div>
@@ -881,6 +860,7 @@ if secilen_sayfa == "📊 Analiz Detay" and st.session_state.get("secili_veri"):
         if st.button(f"⭐ #{s_hisse} Favorilere Ekle", use_container_width=True):
             if s_hisse not in st.session_state.takip_listesi:
                 st.session_state.takip_listesi.append(s_hisse)
+                st.query_params["favs"] = favs_param_str()
                 st.toast(f"⭐ #{s_hisse} Favorilere eklendi!")
     with ab2:
         if st.button(f"🔔 {h1:.2f} ₺ Hedef Alarmı Kur", use_container_width=True):
@@ -896,7 +876,7 @@ if secilen_sayfa == "📊 Analiz Detay" and st.session_state.get("secili_veri"):
 elif secilen_sayfa == "🏠 Anasayfa":
     st.markdown(f'<div style="display:flex; justify-content:space-between; align-items:center; margin:4px 2px 6px 2px;"><span style="font-size:15px; font-weight:800; color:#f8fafc;">⭐ Favorites <span style="color:#38bdf8; font-size:12px;">({len(takip_verileri)})</span></span><span style="font-size:11px; color:#64748b;">👈 Analiz / Sil için sola kaydırın</span></div>', unsafe_allow_html=True)
     if not takip_verileri:
-        st.info("Favori listeniz boş. Yukarıdaki arama kutusundan hisse ekleyebilirsiniz.")
+        st.info("Favori listeniz boş. Yukarıdaki arama kutusundan veya taramalardan hisse ekleyebilirsiniz.")
     for d in takip_verileri:
         sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=True)
 
