@@ -1,6 +1,8 @@
 from datetime import datetime
+import json
+import os
+import re
 import xml.etree.ElementTree as ET
-import plotly.graph_objects as go
 import requests
 import streamlit as st
 import streamlit.components.v1 as components
@@ -11,6 +13,7 @@ TV_SESSION_ID = "ixhkuu86ag3cifm1ifdlo8qbgbd5anvn"
 PUSU_DUSUS_ORANI = 1.5
 KAR_AL_ORANI = 3.0
 MAX_GUNLUK_TUR = 2
+HAFIZA_DOSYASI = "kalici_hafiza.json"
 
 st.set_page_config(
     page_title="BIST AI Terminal",
@@ -60,8 +63,8 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], 
     border: 1px solid #1e3a5f !important;
     border-radius: 10px !important;
     font-weight: 700 !important;
-    font-size: 12px !important;
-    padding: 0.30rem 0.55rem !important;
+    font-size: 11.5px !important;
+    padding: 0.28rem 0.5rem !important;
 }
 .stButton > button:hover, .stLinkButton > a:hover {
     background: #162b4d !important;
@@ -135,17 +138,18 @@ div[role="radiogroup"] label {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    padding: 0 14px;
+    padding: 0 12px;
     text-decoration: none !important;
-    font-size: 11px;
+    font-size: 10.5px;
     font-weight: 800;
     color: #ffffff !important;
     gap: 2px;
-    min-width: 62px;
+    min-width: 56px;
 }
 .sw-analiz { background: #0284c7; }
 .sw-alarm { background: #d97706; }
 .sw-fav { background: #059669; }
+.sw-brut { background: #7c2d12; }
 .sw-del { background: #dc2626; }
 
 .ticker-alert-bar {
@@ -224,6 +228,16 @@ div[role="radiogroup"] label {
     font-weight: 800;
     display: inline-block;
 }
+.pill-brut {
+    background: rgba(220, 38, 38, 0.25);
+    border: 1px solid #ef4444;
+    color: #fca5a5;
+    padding: 2px 7px;
+    border-radius: 6px;
+    font-size: 10.5px;
+    font-weight: 900;
+    display: inline-block;
+}
 .pill-pusu {
     background: rgba(245, 158, 11, 0.15);
     border: 1px solid rgba(245, 158, 11, 0.45);
@@ -284,6 +298,45 @@ RADYO7_HTTPS_HLS = "".join(["https://", "moondigitaledge.radyotvonline.", "net/r
 HLS_CDN_JS = "".join(["https://", "cdn.jsdelivr.", "net/npm/hls.js@latest"])
 TV_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 
+def kalici_hafiza_yukle():
+    bugun_str = datetime.now(TR_SAAT).strftime("%Y-%m-%d")
+    varsayilan = {
+        "tarih": bugun_str,
+        "favoriler": ["ORZAX", "ISSEN", "DEVA"],
+        "pusu_kayitlari": {},
+        "silinen_pusular": [],
+        "gunluk_tur_sayaci": {},
+        "devre_kesiciler": {},
+        "brut_takas_manuel": [],
+        "gonderilen_uyarilar": [],
+        "alarmlar": {},
+    }
+    if os.path.exists(HAFIZA_DOSYASI):
+        try:
+            with open(HAFIZA_DOSYASI, "r", encoding="utf-8") as f:
+                veri = json.load(f)
+            if veri.get("tarih") != bugun_str:
+                veri["tarih"] = bugun_str
+                veri["pusu_kayitlari"] = {}
+                veri["silinen_pusular"] = []
+                veri["gunluk_tur_sayaci"] = {}
+                veri["devre_kesiciler"] = {}
+                veri["gonderilen_uyarilar"] = []
+            for k, v in varsayilan.items():
+                if k not in veri:
+                    veri[k] = v
+            return veri
+        except Exception:
+            pass
+    return varsayilan
+
+def kalici_hafiza_kaydet(veri):
+    try:
+        with open(HAFIZA_DOSYASI, "w", encoding="utf-8") as f:
+            json.dump(veri, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
 def tv_cookies_getir():
     return {"sessionid": TV_SESSION_ID} if TV_SESSION_ID else {}
 
@@ -307,7 +360,13 @@ def logo_html_uret(sembol, logoid=None):
         return f'<img src="{img_url}" class="vt-logo" onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';"><div class="vt-logo" style="display:none;">{sembol[:3]}</div>'
     return f'<div class="vt-logo">{sembol[:3]}</div>'
 
-def sesli_uyari_cal(mesaj_metni):
+def tek_seferlik_sesli_uyari(uyari_kimligi, mesaj_metni):
+    hafiza = st.session_state.kalici_veri
+    if uyari_kimligi in hafiza["gonderilen_uyarilar"]:
+        return
+    hafiza["gonderilen_uyarilar"].append(uyari_kimligi)
+    kalici_hafiza_kaydet(hafiza)
+
     if st.session_state.get("sessiz_mod", False):
         return
     st.toast(mesaj_metni)
@@ -329,6 +388,27 @@ def sesli_uyari_cal(mesaj_metni):
       } catch(e) {}
     </script>
     """, height=0)
+
+@st.cache_data(ttl=1800)
+def otomatik_brut_takas_hisseleri_getir():
+    brut_set = set()
+    rss_url = "".join(["https://", "news.google.", "com/rss/search?q=brut+takas+tedbir+KAP+BIST&hl=tr&gl=TR&ceid=TR:tr"])
+    try:
+        r = requests.get(rss_url, headers=TV_HEADERS, timeout=8)
+        if r.status_code == 200:
+            root = ET.fromstring(r.content)
+            for item in root.findall(".//item")[:20]:
+                t_el = item.find("title")
+                if t_el is not None and t_el.text:
+                    metin = t_el.text.upper()
+                    if "BRÜT TAKAS" in metin or "BRUT TAKAS" in metin:
+                        kodlar = re.findall(r"\b[A-Z]{4,5}\b", metin)
+                        for k in kodlar:
+                            if k not in {"BIST", "KAP", "SPK", "BRUT", "TAKAS", "PAY", "EMIR", "TEDBIR", "HABER", "BORSA"}:
+                                brut_set.add(k)
+    except Exception:
+        pass
+    return brut_set
 @st.cache_data(ttl=3600)
 def tum_bist_hisse_listesi_getir():
     try:
@@ -651,77 +731,70 @@ def kapsamli_ai_analizi_uret(fiyat, degisim, rel_hacim, cmf, mfi, rsi, vwap, sto
     uyari = (" ⚠️ Dikkat Edilmesi Gerekenler: " + "; ".join(riskler) + ".") if riskler else f" 🛡️ Strateji: {vwap:.2f} ₺ tahtacı maliyeti üzerinde tutundukça {stop:.2f} ₺ kesin stop seviyesiyle {hedef_1:.2f} ₺ ve {hedef_2:.2f} ₺ dirençleri takip edilebilir."
     return puan, karar, yorum + uyari, hedef_1, hedef_2
 
-@st.cache_data(ttl=120)
-def hisse_mum_grafigi_ciz(sembol, periyot="3mo"):
-    try:
-        df = yf.download(f"{sembol}.IS", period=periyot, interval="1d", progress=False)
-        if df.empty:
-            return None
-        if hasattr(df.columns, "levels"):
-            df.columns = [c[0] for c in df.columns]
-        df = df.dropna(subset=["Close"])
-        df["SMA20"] = df["Close"].rolling(20).mean()
-        df["BB_UP"] = df["SMA20"] + 2 * df["Close"].rolling(20).std()
-        df["BB_LOW"] = df["SMA20"] - 2 * df["Close"].rolling(20).std()
+def tradingview_gelismis_grafik_ciz(sembol):
+    tv_widget_js = "".join(["https://", "s3.tradingview.", "com/tv.js"])
+    components.html(f"""
+    <div style="border:1px solid #1e3a5f; border-radius:12px; overflow:hidden; background:#060b16;">
+      <div id="tv_chart_{sembol}" style="height:480px; width:100%;"></div>
+    </div>
+    <script type="text/javascript" src="{tv_widget_js}"></script>
+    <script type="text/javascript">
+      new TradingView.widget({{
+        "autosize": true,
+        "symbol": "BIST:{sembol}",
+        "interval": "15",
+        "timezone": "Europe/Istanbul",
+        "theme": "dark",
+        "style": "1",
+        "locale": "tr",
+        "toolbar_bg": "#0b1426",
+        "enable_publishing": false,
+        "hide_side_toolbar": false,
+        "allow_symbol_change": true,
+        "studies": ["BB@tv-basicstudies", "VWAP@tv-basicstudies", "RSI@tv-basicstudies"],
+        "container_id": "tv_chart_{sembol}"
+      }});
+    </script>
+    """, height=495)
+if "kalici_veri" not in st.session_state:
+    st.session_state.kalici_veri = kalici_hafiza_yukle()
 
-        fig = go.Figure()
-        fig.add_trace(go.Candlestick(
-            x=df.index, open=df["Open"], high=df["High"], low=df["Low"], close=df["Close"],
-            name=sembol, increasing_line_color="#10b981", decreasing_line_color="#ef4444",
-        ))
-        fig.add_trace(go.Scatter(x=df.index, y=df["SMA20"], line=dict(color="#38bdf8", width=1.5), name="20G Ort."))
-        fig.add_trace(go.Scatter(x=df.index, y=df["BB_UP"], line=dict(color="rgba(148,163,184,0.45)", width=1, dash="dot"), name="BB Üst"))
-        fig.add_trace(go.Scatter(x=df.index, y=df["BB_LOW"], line=dict(color="rgba(148,163,184,0.45)", width=1, dash="dot"), name="BB Alt"))
+hafiza = st.session_state.kalici_veri
 
-        fig.update_layout(
-            title=f"📈 #{sembol} Canlı Mum Grafiği & Bollinger Bantları",
-            template="plotly_dark",
-            paper_bgcolor="#081021",
-            plot_bgcolor="#0c162b",
-            height=360,
-            margin=dict(l=8, r=8, t=38, b=8),
-            xaxis_rangeslider_visible=False,
-            legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1),
-        )
-        return fig
-    except Exception:
-        return None
-qp = st.query_params
-if "takip_listesi" not in st.session_state:
-    if "favs" in qp and qp["favs"]:
-        st.session_state.takip_listesi = [x.strip().upper() for x in qp["favs"].split(",") if x.strip()]
-    else:
-        st.session_state.takip_listesi = ["ORZAX", "ISSEN", "DEVA"]
-
-if "alarmlar" not in st.session_state:
-    st.session_state.alarmlar = {}
 if "islenen_komut_id" not in st.session_state:
     st.session_state.islenen_komut_id = ""
 if "aktif_sayfa" not in st.session_state:
     st.session_state.aktif_sayfa = "🏠 Anasayfa"
 if "sessiz_mod" not in st.session_state:
     st.session_state.sessiz_mod = False
-if "pusu_kayitlari" not in st.session_state:
-    st.session_state.pusu_kayitlari = {}
-if "gunluk_tur_sayaci" not in st.session_state:
-    st.session_state.gunluk_tur_sayaci = {}
-if "devre_kesiciler" not in st.session_state:
-    st.session_state.devre_kesiciler = {}
 if "son_fiyat_hafiza" not in st.session_state:
     st.session_state.son_fiyat_hafiza = {}
 
-def favs_param_str():
-    return ",".join(st.session_state.takip_listesi)
-
+qp = st.query_params
 if "sw_act" in qp and "sw_sym" in qp:
     komut_id = f"{qp.get('sw_act')}_{qp.get('sw_sym')}_{qp.get('sw_ts', '')}"
     if komut_id != st.session_state.islenen_komut_id:
         st.session_state.islenen_komut_id = komut_id
         act = str(qp["sw_act"]).strip().lower()
         sym = str(qp["sw_sym"]).strip().upper()
+
         if act == "sessiz_toggle":
             st.session_state.sessiz_mod = not st.session_state.sessiz_mod
             st.toast("🔕 Sesli Bildirimler Susturuldu" if st.session_state.sessiz_mod else "🔔 Sesli Bildirimler Açıldı")
+        elif act == "pusu_sil":
+            hafiza["pusu_kayitlari"].pop(sym, None)
+            if sym not in hafiza["silinen_pusular"]:
+                hafiza["silinen_pusular"].append(sym)
+            kalici_hafiza_kaydet(hafiza)
+            st.toast(f"🗑️ #{sym} pusudan çıkarıldı ve bugün tekrar eklenmeyecek!")
+        elif act == "brut_toggle":
+            if sym in hafiza["brut_takas_manuel"]:
+                hafiza["brut_takas_manuel"].remove(sym)
+                st.toast(f"✅ #{sym} Brüt Takas işareti kaldırıldı.")
+            else:
+                hafiza["brut_takas_manuel"].append(sym)
+                st.toast(f"🚫 #{sym} Brüt Takas olarak işaretlendi!")
+            kalici_hafiza_kaydet(hafiza)
         else:
             bulunan_sw = tek_hisse_sorgula(sym)
             if act == "analiz" and bulunan_sw:
@@ -729,18 +802,19 @@ if "sw_act" in qp and "sw_sym" in qp:
                 st.session_state.aktif_sayfa = "📊 Analiz Detay"
             elif act == "alarm" and bulunan_sw:
                 f_val = float(bulunan_sw[1] or 0.0)
-                st.session_state.alarmlar[sym] = round(f_val * 1.03, 2)
+                hafiza["alarmlar"][sym] = round(f_val * 1.03, 2)
+                kalici_hafiza_kaydet(hafiza)
                 st.toast(f"🔔 #{sym} için {round(f_val * 1.03, 2)} ₺ hedef alarmı kuruldu!")
             elif act == "ekle":
-                if sym not in st.session_state.takip_listesi:
-                    st.session_state.takip_listesi.append(sym)
-                    st.toast(f"⭐ #{sym} Favorilere eklendi!")
+                if sym not in hafiza["favoriler"]:
+                    hafiza["favoriler"].append(sym)
+                    kalici_hafiza_kaydet(hafiza)
+                    st.toast(f"⭐ #{sym} Favorilere kalıcı olarak eklendi!")
             elif act == "cikar":
-                st.session_state.takip_listesi = [x for x in st.session_state.takip_listesi if x != sym]
-                st.toast(f"🗑️ #{sym} listeden silindi!")
+                hafiza["favoriler"] = [x for x in hafiza["favoriler"] if x != sym]
+                kalici_hafiza_kaydet(hafiza)
+                st.toast(f"🗑️ #{sym} Favorilerden kalıcı olarak silindi!")
     st.query_params.clear()
-    if st.session_state.takip_listesi:
-        st.query_params["favs"] = favs_param_str()
 
 endeksler = endeks_ve_kur_getir()
 xu100 = endeksler.get("BIST:XU100", {"fiyat": 0.0, "degisim": 0.0, "hacim": "Veri Bekleniyor"})
@@ -752,7 +826,6 @@ sessiz_bg = "#7f1d1d" if st.session_state.sessiz_mod else "#064e3b"
 sessiz_border = "#ef4444" if st.session_state.sessiz_mod else "#10b981"
 sessiz_yazi = "🔕 SESSİZ" if st.session_state.sessiz_mod else "🔔 AÇIK"
 ts_bar = int(datetime.now().timestamp())
-f_param_bar = f"&favs={favs_param_str()}" if st.session_state.takip_listesi else ""
 
 components.html(f"""
 <div style="background:linear-gradient(90deg, #081224 0%, #0d1f3d 100%); border:1px solid #1e3a5f; border-radius:11px; padding:6px 9px; display:flex; justify-content:space-between; align-items:center; font-family:sans-serif; color:#f8fafc; gap:4px; flex-wrap:nowrap;">
@@ -764,8 +837,8 @@ components.html(f"""
     </span>
   </div>
   <div style="display:flex; align-items:center; gap:4px; flex-shrink:0;">
-    <a href="?sw_act=sessiz_toggle&sw_sym=ALL&sw_ts={ts_bar}{f_param_bar}" target="_self" style="background:{sessiz_bg}; color:#ffffff; text-decoration:none; border:1px solid {sessiz_border}; border-radius:6px; padding:4px 7px; font-size:10.5px; font-weight:800;">{sessiz_yazi}</a>
-    <a href="?sw_act=refresh&sw_sym=ALL&sw_ts={ts_bar}{f_param_bar}" target="_self" title="Yenile" style="background:#1e293b; color:#38bdf8; text-decoration:none; border:1px solid #334155; border-radius:6px; padding:4px 7px; font-size:11px; font-weight:800;">↻</a>
+    <a href="?sw_act=sessiz_toggle&sw_sym=ALL&sw_ts={ts_bar}" target="_self" style="background:{sessiz_bg}; color:#ffffff; text-decoration:none; border:1px solid {sessiz_border}; border-radius:6px; padding:4px 7px; font-size:10.5px; font-weight:800;">{sessiz_yazi}</a>
+    <a href="?sw_act=refresh&sw_sym=ALL&sw_ts={ts_bar}" target="_self" title="Yenile" style="background:#1e293b; color:#38bdf8; text-decoration:none; border:1px solid #334155; border-radius:6px; padding:4px 7px; font-size:11px; font-weight:800;">↻</a>
   </div>
 </div>
 <script>
@@ -875,9 +948,10 @@ if st.session_state.aktif_sayfa != "🏠 Anasayfa":
         st.session_state.aktif_sayfa = "🏠 Anasayfa"
         st.rerun()
 
-def canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri):
+def canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri, brut_set):
     simdi_ts = datetime.now(TR_SAAT).timestamp()
     tarama_hisse_seti = set()
+    degisiklik_var = False
 
     for strateji_adi, s_liste in tum_veriler.items():
         for d in s_liste:
@@ -886,9 +960,13 @@ def canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri):
             degisim = float(d[2] or 0.0)
             tarama_hisse_seti.add(hk)
 
-            tur_sayisi = st.session_state.gunluk_tur_sayaci.get(hk, 0)
-            if hk not in st.session_state.pusu_kayitlari and tur_sayisi < MAX_GUNLUK_TUR:
-                st.session_state.pusu_kayitlari[hk] = {
+            tur_sayisi = hafiza["gunluk_tur_sayaci"].get(hk, 0)
+            if (
+                hk not in hafiza["pusu_kayitlari"]
+                and hk not in hafiza["silinen_pusular"]
+                and tur_sayisi < MAX_GUNLUK_TUR
+            ):
+                hafiza["pusu_kayitlari"][hk] = {
                     "giris_fiyat": fiyat,
                     "giris_degisim": degisim,
                     "hedef_alis": round(fiyat * (1 - PUSU_DUSUS_ORANI / 100), 2),
@@ -897,6 +975,7 @@ def canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri):
                     "kar_hedef": 0.0,
                     "strateji": strateji_adi,
                 }
+                degisiklik_var = True
 
     guncel_harita = {}
     for s_liste in tum_veriler.values():
@@ -905,25 +984,35 @@ def canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri):
     for d in takip_verileri:
         guncel_harita[str(d[0]).strip().upper()] = (float(d[1] or 0.0), float(d[2] or 0.0))
 
-    for hk, kayit in list(st.session_state.pusu_kayitlari.items()):
+    for hk, kayit in list(hafiza["pusu_kayitlari"].items()):
         if hk not in guncel_harita:
             continue
         guncel_f, _ = guncel_harita[hk]
+        tur_no = hafiza["gunluk_tur_sayaci"].get(hk, 0) + 1
 
         if kayit["durum"] == "PUSU_BEKLIYOR":
             if guncel_f <= kayit["hedef_alis"]:
                 kayit["durum"] = "ALINDI_HEDEF_BEKLIYOR"
                 kayit["alis_fiyat"] = guncel_f
                 kayit["kar_hedef"] = round(guncel_f * (1 + KAR_AL_ORANI / 100), 2)
-                sesli_uyari_cal(f"🚨 ALIM FIRSATI: #{hk} giriş fiyatından %{PUSU_DUSUS_ORANI} aşağı düştü ({guncel_f:.2f} ₺)!")
+                degisiklik_var = True
+                brut_uyari = " ⚠️ DİKKAT: BRÜT TAKASTA (Aynı gün satılamaz)!" if hk in brut_set else ""
+                tek_seferlik_sesli_uyari(
+                    f"ALIM_{hk}_TUR{tur_no}",
+                    f"🚨 ALIM FIRSATI: #{hk} giriş fiyatından %{PUSU_DUSUS_ORANI} aşağı düştü ({guncel_f:.2f} ₺)!{brut_uyari}",
+                )
 
         elif kayit["durum"] == "ALINDI_HEDEF_BEKLIYOR":
             if guncel_f >= kayit["kar_hedef"]:
-                st.session_state.gunluk_tur_sayaci[hk] = st.session_state.gunluk_tur_sayaci.get(hk, 0) + 1
-                sesli_uyari_cal(f"💰 HASAT ZAMANI: #{hk} +%{KAR_AL_ORANI} kâr hedefine ulaştı ({guncel_f:.2f} ₺)!")
-                del st.session_state.pusu_kayitlari[hk]
+                hafiza["gunluk_tur_sayaci"][hk] = tur_no
+                degisiklik_var = True
+                tek_seferlik_sesli_uyari(
+                    f"SATIS_{hk}_TUR{tur_no}",
+                    f"💰 HASAT ZAMANI: #{hk} +%{KAR_AL_ORANI} kâr hedefine ulaştı ({guncel_f:.2f} ₺)!",
+                )
+                del hafiza["pusu_kayitlari"][hk]
 
-    izlenen_tumu = tarama_hisse_seti.union(set(st.session_state.takip_listesi))
+    izlenen_tumu = tarama_hisse_seti.union(set(hafiza["favoriler"]))
     for hk in izlenen_tumu:
         if hk not in guncel_harita:
             continue
@@ -932,23 +1021,32 @@ def canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri):
         anlik_sicrama = ((guncel_f - onceki_f) / onceki_f * 100) if onceki_f > 0 else 0.0
         st.session_state.son_fiyat_hafiza[hk] = guncel_f
 
-        if abs(anlik_sicrama) >= 4.8 or abs(guncel_deg) >= 9.85:
-            if hk not in st.session_state.devre_kesiciler:
-                yon = "⚡ YUKARI DEVRE KESİCİ" if (anlik_sicrama > 0 or guncel_deg > 0) else "🔻 AŞAĞI DEVRE KESİCİ"
-                st.session_state.devre_kesiciler[hk] = {"yon": yon, "baslangic_ts": simdi_ts}
-                sesli_uyari_cal(f"{yon}: #{hk} ({guncel_f:.2f} ₺) - 15 Dakika Geri Sayım Başladı!")
+        if abs(anlik_sicrama) >= 4.8:
+            if hk not in hafiza["devre_kesiciler"]:
+                yon = "⚡ YUKARI DEVRE KESİCİ" if anlik_sicrama > 0 else "🔻 AŞAĞI DEVRE KESİCİ"
+                hafiza["devre_kesiciler"][hk] = {"yon": yon, "baslangic_ts": simdi_ts}
+                degisiklik_var = True
+                tek_seferlik_sesli_uyari(
+                    f"DEVRE_{hk}_{int(simdi_ts // 900)}",
+                    f"{yon}: #{hk} ({guncel_f:.2f} ₺) - 15 Dakika Geri Sayım Başladı!",
+                )
 
-    for hk, dk_bilgi in list(st.session_state.devre_kesiciler.items()):
+    for hk, dk_bilgi in list(hafiza["devre_kesiciler"].items()):
         if simdi_ts - dk_bilgi["baslangic_ts"] >= 900:
-            del st.session_state.devre_kesiciler[hk]
+            del hafiza["devre_kesiciler"][hk]
+            degisiklik_var = True
+
+    if degisiklik_var:
+        kalici_hafiza_kaydet(hafiza)
 @st.fragment(run_every=3)
 def canli_terminal_govdesi():
     simdi_tr = datetime.now(TR_SAAT)
     saat_etiketi = simdi_tr.strftime("%H:%M:%S")
     tum_veriler, eslesme_sayaci = canli_tarama_yap()
-    takip_verileri = coklu_hisse_sorgula(st.session_state.takip_listesi)
+    takip_verileri = coklu_hisse_sorgula(hafiza["favoriler"])
+    brut_set = otomatik_brut_takas_hisseleri_getir().union(set(hafiza["brut_takas_manuel"]))
 
-    canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri)
+    canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri, brut_set)
 
     tarama_uyari_parcalari = []
     gorulen_uyari = set()
@@ -1029,7 +1127,7 @@ def canli_terminal_govdesi():
     else:
         secilen_sayfa = st.session_state.aktif_sayfa
 
-    def sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False):
+    def sola_kaydirmali_hisse_satiri_ciz(d, kart_modu="normal"):
         hisse = str(d[0]).strip().upper()
         fiyat = float(d[1] or 0.0)
         degisim = float(d[2] or 0.0)
@@ -1043,18 +1141,23 @@ def canli_terminal_govdesi():
         arti = "+" if degisim > 0 else ""
         logo_html = logo_html_uret(hisse, logoid)
         ts_now = int(datetime.now().timestamp())
-        f_param = f"&favs={favs_param_str()}" if st.session_state.takip_listesi else ""
 
-        ucuncu_buton = (
-            f'<a href="?sw_act=cikar&sw_sym={hisse}&sw_ts={ts_now}{f_param}" target="_self" class="sw-btn sw-del"><span>🗑️</span><span>Sil</span></a>'
-            if silinebilir_favori
-            else f'<a href="?sw_act=ekle&sw_sym={hisse}&sw_ts={ts_now}{f_param}" target="_self" class="sw-btn sw-fav"><span>⭐</span><span>Ekle</span></a>'
-        )
+        if kart_modu == "favori":
+            sil_butonu = f'<a href="?sw_act=cikar&sw_sym={hisse}&sw_ts={ts_now}" target="_self" class="sw-btn sw-del"><span>🗑️</span><span>Sil</span></a>'
+        elif kart_modu == "pusu":
+            sil_butonu = f'<a href="?sw_act=pusu_sil&sw_sym={hisse}&sw_ts={ts_now}" target="_self" class="sw-btn sw-del"><span>🗑️</span><span>Sil</span></a>'
+        else:
+            sil_butonu = f'<a href="?sw_act=ekle&sw_sym={hisse}&sw_ts={ts_now}" target="_self" class="sw-btn sw-fav"><span>⭐</span><span>Ekle</span></a>'
+
+        brut_butonu = f'<a href="?sw_act=brut_toggle&sw_sym={hisse}&sw_ts={ts_now}" target="_self" class="sw-btn sw-brut"><span>🚫</span><span>Brüt</span></a>'
 
         ekstra_rozetler = '<div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:6px;">'
         ekstra_rozetler += f'<span class="pill-hacim">📊 Hacim: {kisa_hacim_formatla(parasal_hacim)} ({rel_hacim:.1f}x)</span>'
 
-        pusu_bilgi = st.session_state.pusu_kayitlari.get(hisse)
+        if hisse in brut_set:
+            ekstra_rozetler += '<span class="pill-brut">🚫 BRÜT TAKAS (Aynı Gün Satılamaz)</span>'
+
+        pusu_bilgi = hafiza["pusu_kayitlari"].get(hisse)
         if pusu_bilgi:
             radar_fark = round(degisim - pusu_bilgi["giris_degisim"], 2)
             rf_arti = "+" if radar_fark >= 0 else ""
@@ -1063,7 +1166,7 @@ def canli_terminal_govdesi():
 
         alt_durum_html = ""
         if pusu_bilgi:
-            tur_no = st.session_state.gunluk_tur_sayaci.get(hisse, 0) + 1
+            tur_no = hafiza["gunluk_tur_sayaci"].get(hisse, 0) + 1
             if pusu_bilgi["durum"] == "PUSU_BEKLIYOR":
                 kalan_yuzde = round(((fiyat - pusu_bilgi["hedef_alis"]) / pusu_bilgi["giris_fiyat"]) * 100, 2)
                 alt_durum_html += (
@@ -1076,7 +1179,7 @@ def canli_terminal_govdesi():
                     f'✅ ALIM SİNYALİ VERİLDİ ({pusu_bilgi["alis_fiyat"]:.2f} ₺) ➡️ Hasat Hedefi (+%{KAR_AL_ORANI}): <b>{pusu_bilgi["kar_hedef"]:.2f} ₺</b></div>'
                 )
 
-        dk_bilgi = st.session_state.devre_kesiciler.get(hisse)
+        dk_bilgi = hafiza["devre_kesiciler"].get(hisse)
         if dk_bilgi:
             kalan_sn = max(0, int(900 - (datetime.now(TR_SAAT).timestamp() - dk_bilgi["baslangic_ts"])))
             dk_dakika = kalan_sn // 60
@@ -1089,7 +1192,7 @@ def canli_terminal_govdesi():
         <div class="swipe-container">
           <div class="swipe-main">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <a href="?sw_act=analiz&sw_sym={hisse}&sw_ts={ts_now}{f_param}" target="_self" style="display:flex; align-items:center; gap:10px; text-decoration:none; overflow:hidden; flex:1;">
+              <a href="?sw_act=analiz&sw_sym={hisse}&sw_ts={ts_now}" target="_self" style="display:flex; align-items:center; gap:10px; text-decoration:none; overflow:hidden; flex:1;">
                 {logo_html}
                 <div style="overflow:hidden;">
                   <div style="display:flex; align-items:center; gap:6px;">
@@ -1111,9 +1214,10 @@ def canli_terminal_govdesi():
             {alt_durum_html}
           </div>
           <div class="swipe-actions">
-            <a href="?sw_act=analiz&sw_sym={hisse}&sw_ts={ts_now}{f_param}" target="_self" class="sw-btn sw-analiz"><span>🤖</span><span>Analiz</span></a>
-            <a href="?sw_act=alarm&sw_sym={hisse}&sw_ts={ts_now}{f_param}" target="_self" class="sw-btn sw-alarm"><span>🔔</span><span>Alarm</span></a>
-            {ucuncu_buton}
+            <a href="?sw_act=analiz&sw_sym={hisse}&sw_ts={ts_now}" target="_self" class="sw-btn sw-analiz"><span>🤖</span><span>Analiz</span></a>
+            <a href="?sw_act=alarm&sw_sym={hisse}&sw_ts={ts_now}" target="_self" class="sw-btn sw-alarm"><span>🔔</span><span>Alarm</span></a>
+            {brut_butonu}
+            {sil_butonu}
           </div>
         </div>
         """, unsafe_allow_html=True)
@@ -1140,8 +1244,11 @@ def canli_terminal_govdesi():
             s_fiyat, s_deg, s_rel, s_cmf, s_mfi, s_rsi, s_vwap, s_stop, s_alici, eslesme_sayaci.get(s_hisse, 1)
         )
 
+        brut_uyari_kutu = '<div class="pill-brut" style="margin-bottom:8px;">🚫 BU HİSSE BRÜT TAKAS KAPSAMINDADIR (Aynı Gün Al-Sat Yapılamaz)</div>' if s_hisse in brut_set else ""
+
         st.markdown(f"""
         <div class="ai-panel">
+          {brut_uyari_kutu}
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
             <span style="font-weight:800; color:#38bdf8; font-size:17px;">🤖 #{s_hisse} • {s_fiyat:,.2f} ₺</span>
             <span style="background:#064e3b; color:#34d399; padding:3px 10px; border-radius:7px; font-weight:800;">AI SKOR: {ai_puan}/100</span>
@@ -1172,36 +1279,63 @@ def canli_terminal_govdesi():
         </div>
         """, unsafe_allow_html=True)
 
-        ab1, ab2 = st.columns(2)
+        ab1, ab2, ab3 = st.columns(3)
         with ab1:
-            if st.button(f"⭐ #{s_hisse} Favorilere Ekle", use_container_width=True):
-                if s_hisse not in st.session_state.takip_listesi:
-                    st.session_state.takip_listesi.append(s_hisse)
-                    st.query_params["favs"] = favs_param_str()
+            if st.button(f"⭐ Favori Ekle", use_container_width=True):
+                if s_hisse not in hafiza["favoriler"]:
+                    hafiza["favoriler"].append(s_hisse)
+                    kalici_hafiza_kaydet(hafiza)
                     st.toast(f"⭐ #{s_hisse} Favorilere eklendi!")
         with ab2:
-            if st.button(f"🔔 {h1:.2f} ₺ Hedef Alarmı Kur", use_container_width=True):
-                st.session_state.alarmlar[s_hisse] = h1
+            if st.button(f"🔔 {h1:.2f} ₺ Alarm", use_container_width=True):
+                hafiza["alarmlar"][s_hisse] = h1
+                kalici_hafiza_kaydet(hafiza)
                 st.toast(f"🔔 #{s_hisse} için {h1:.2f} ₺ alarmı kuruldu!")
+        with ab3:
+            if st.button("🚫 Brüt İşaretle", use_container_width=True):
+                if s_hisse in hafiza["brut_takas_manuel"]:
+                    hafiza["brut_takas_manuel"].remove(s_hisse)
+                else:
+                    hafiza["brut_takas_manuel"].append(s_hisse)
+                kalici_hafiza_kaydet(hafiza)
+                st.rerun()
 
-        g_periyot = st.radio("Periyot:", ["1mo", "3mo", "6mo", "1y"], index=1, horizontal=True, label_visibility="collapsed")
-        fig = hisse_mum_grafigi_ciz(s_hisse, g_periyot)
-        if fig:
-            st.plotly_chart(fig, use_container_width=True)
+        tradingview_gelismis_grafik_ciz(s_hisse)
 
     elif secilen_sayfa == "🏠 Anasayfa":
-        if st.session_state.pusu_kayitlari:
-            st.markdown(f'<div style="font-size:14px; font-weight:800; color:#38bdf8; margin:4px 2px 6px 2px;">🎯 Aktif Pusu & Alım Takibi ({len(st.session_state.pusu_kayitlari)})</div>', unsafe_allow_html=True)
-            for p_hisse in list(st.session_state.pusu_kayitlari.keys()):
+        if hafiza["pusu_kayitlari"]:
+            p_col1, p_col2 = st.columns([3, 1])
+            with p_col1:
+                st.markdown(f'<div style="font-size:14px; font-weight:800; color:#38bdf8; margin:4px 2px;">🎯 Aktif Pusu & Alım Takibi ({len(hafiza["pusu_kayitlari"])})</div>', unsafe_allow_html=True)
+            with p_col2:
+                if st.button("🗑️ Tümünü Sil", key="temizle_pusu_btn", use_container_width=True):
+                    for k_hisse in list(hafiza["pusu_kayitlari"].keys()):
+                        if k_hisse not in hafiza["silinen_pusular"]:
+                            hafiza["silinen_pusular"].append(k_hisse)
+                    hafiza["pusu_kayitlari"] = {}
+                    kalici_hafiza_kaydet(hafiza)
+                    st.toast("🗑️ Tüm pusu listesi temizlendi!")
+                    st.rerun()
+
+            for p_hisse in list(hafiza["pusu_kayitlari"].keys()):
                 p_veri = tek_hisse_sorgula(p_hisse)
                 if p_veri:
-                    sola_kaydirmali_hisse_satiri_ciz(p_veri, silinebilir_favori=False)
+                    sola_kaydirmali_hisse_satiri_ciz(p_veri, kart_modu="pusu")
 
-        st.markdown(f'<div style="display:flex; justify-content:space-between; align-items:center; margin:6px 2px 6px 2px;"><span style="font-size:15px; font-weight:800; color:#f8fafc;">⭐ Favorites <span style="color:#38bdf8; font-size:12px;">({len(takip_verileri)})</span></span><span style="font-size:11px; color:#64748b;">👈 Analiz / Sil için sola kaydırın</span></div>', unsafe_allow_html=True)
+        f_col1, f_col2 = st.columns([3, 1])
+        with f_col1:
+            st.markdown(f'<div style="font-size:15px; font-weight:800; color:#f8fafc; margin:6px 2px;">⭐ Favorites <span style="color:#38bdf8; font-size:12px;">({len(takip_verileri)})</span></div>', unsafe_allow_html=True)
+        with f_col2:
+            if hafiza["favoriler"] and st.button("🗑️ Listeyi Sil", key="temizle_fav_btn", use_container_width=True):
+                hafiza["favoriler"] = []
+                kalici_hafiza_kaydet(hafiza)
+                st.toast("🗑️ Favori listesi tamamen temizlendi!")
+                st.rerun()
+
         if not takip_verileri:
             st.info("Favori listeniz boş. Yukarıdaki arama kutusundan veya taramalardan hisse ekleyebilirsiniz.")
         for d in takip_verileri:
-            sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=True)
+            sola_kaydirmali_hisse_satiri_ciz(d, kart_modu="favori")
 
         haber_sekme = st.radio("Haber Türü:", ["Piyasa Haberleri", "Hisse Haberleri"], horizontal=True, label_visibility="collapsed")
         p_haber, h_haber = canli_haberler_getir()
@@ -1222,28 +1356,29 @@ def canli_terminal_govdesi():
         if not liste:
             st.info("Bu taramada şu an kriterlere uyan hisse bulunmuyor.")
         for d in liste:
-            sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False)
+            sola_kaydirmali_hisse_satiri_ciz(d, kart_modu="normal")
 
     elif secilen_sayfa == "🏆 Liderler 30":
         yukselenler, dusenler, hacimliler = piyasa_liderlerini_getir()
         l_sekme = st.radio("Liderler:", ["🚀 En Çok Yükselen 30", "🔻 En Çok Düşen 30", "💰 En Çok Hacimli 30"], horizontal=True, label_visibility="collapsed")
         hedef_l = yukselenler if "Yükselen" in l_sekme else (dusenler if "Düşen" in l_sekme else hacimliler)
         for d in hedef_l:
-            sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False)
+            sola_kaydirmali_hisse_satiri_ciz(d, kart_modu="normal")
 
     elif secilen_sayfa == "🔔 Taramalarım":
         st.markdown('<div style="font-size:15px; font-weight:800; color:#38bdf8; margin:4px 0 8px 2px;">📡 Canlı Pusu, Devre Kesici & Alarmlar</div>', unsafe_allow_html=True)
-        if st.session_state.alarmlar:
+        if hafiza["alarmlar"]:
             st.caption("🔔 Kurulu Manuel Fiyat Alarmlarım")
-            alarm_verileri = coklu_hisse_sorgula(list(st.session_state.alarmlar.keys()))
+            alarm_verileri = coklu_hisse_sorgula(list(hafiza["alarmlar"].keys()))
             for d in alarm_verileri:
                 hk = str(d[0]).strip().upper()
                 gf = float(d[1] or 0.0)
-                hf = st.session_state.alarmlar.get(hk, gf)
+                hf = hafiza["alarmlar"].get(hk, gf)
                 durum = "🚨 HEDEF ULAŞILDI!" if gf >= hf else f"⏳ Hedef: {hf:.2f} ₺"
                 st.markdown(f'<div class="swipe-container"><div class="swipe-main" style="display:flex; justify-content:space-between;"><b>#{hk} • {gf:.2f} ₺</b><span style="color:#38bdf8; font-weight:800;">{durum}</span></div></div>', unsafe_allow_html=True)
                 if st.button(f"🗑️ #{hk} Alarmını Sil", key=f"del_al_{hk}"):
-                    st.session_state.alarmlar.pop(hk, None)
+                    hafiza["alarmlar"].pop(hk, None)
+                    kalici_hafiza_kaydet(hafiza)
                     st.rerun()
 
         st.caption("🚨 Özel Stratejilerden Düşen Hisseler & Pusu Durumu")
@@ -1258,6 +1393,6 @@ def canli_terminal_govdesi():
         if not birlesik_sinyaller:
             st.info("Şu an özel taramalardan düşen aktif sinyal bulunmuyor.")
         for d in birlesik_sinyaller:
-            sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False)
+            sola_kaydirmali_hisse_satiri_ciz(d, kart_modu="pusu")
 
 canli_terminal_govdesi()
