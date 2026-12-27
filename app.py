@@ -69,7 +69,6 @@ html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], 
     color: #ffffff !important;
 }
 
-/* AKILLI ARAMA KUTUSU (SELECTBOX) GECE MAVİSİ TEMASI */
 div[data-baseweb="select"] > div {
     background-color: #0d172a !important;
     color: #f8fafc !important;
@@ -147,6 +146,16 @@ div[role="radiogroup"] label {
 .sw-fav { background: #059669; }
 .sw-del { background: #dc2626; }
 
+.ticker-alert-bar {
+    background: linear-gradient(90deg, #0b192e 0%, #102a45 50%, #0b192e 100%);
+    border: 1px solid #0284c7;
+    border-radius: 10px;
+    padding: 5px 10px;
+    margin-bottom: 7px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #e0f2fe;
+}
 .endeks-box {
     background: #0b1426;
     border: 1px solid #1e3a5f;
@@ -216,7 +225,6 @@ div[role="radiogroup"] label {
 }
 </style>
 """, unsafe_allow_html=True)
-
 TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
 TV_GLOBAL_URL = "".join(["https://", "scanner.", "tradingview.", "com/global/scan"])
 TV_LOGO_BASE = "".join(["https://", "s3-symbol-logo.tradingview.", "com/"])
@@ -248,7 +256,6 @@ def logo_html_uret(sembol, logoid=None):
 
 @st.cache_data(ttl=3600)
 def tum_bist_hisse_listesi_getir():
-    """Akıllı arama kutusu için tüm BIST hisselerini (KOD — ŞİRKET ADI) çeker."""
     try:
         r = requests.post(
             TV_SCAN_URL,
@@ -275,7 +282,7 @@ def tum_bist_hisse_listesi_getir():
                 return sonuc
     except Exception:
         pass
-    return ["THYAO — TÜRK HAVA YOLLARI", "ASELS — ASELSAN", "ISSEN — İŞBİR SENTETİK", "ORZAX — ORZAKS İLAÇ", "SASA — SASA POLYESTER", "EREGL — EREĞLİ DEMİR ÇELİK", "KCHOL — KOÇ HOLDİNG", "GARAN — GARANTİ BANKASI", "AKBNK — AKBANK", "YKBNK — YAPI KREDİ"]
+    return ["THYAO — TÜRK HAVA YOLLARI", "ASELS — ASELSAN", "ISSEN — İŞBİR SENTETİK", "ORZAX — ORZAKS İLAÇ", "SASA — SASA POLYESTER", "EREGL — EREĞLİ DEMİR ÇELİK", "KCHOL — KOÇ HOLDİNG", "GARAN — GARANTİ BANKASI"]
 
 @st.cache_data(ttl=300)
 def canli_haberler_getir():
@@ -595,7 +602,6 @@ def hisse_mum_grafigi_ciz(sembol, periyot="3mo"):
         return fig
     except Exception:
         return None
-
 qp = st.query_params
 if "takip_listesi" not in st.session_state:
     if "favs" in qp and qp["favs"]:
@@ -638,21 +644,18 @@ if "sw_act" in qp and "sw_sym" in qp:
     if st.session_state.takip_listesi:
         st.query_params["favs"] = favs_param_str()
 
-# 1. EN ÜSTTE CANLI LED SAAT + TAMİR EDİLMİŞ CANLI RADYO 7 + MİNİ YENİLE & ANA EKRAN SİMGELERİ
 components.html(f"""
-<script src="{HLS_CDN_JS}"></script>
 <div style="background:linear-gradient(90deg, #081224 0%, #0d1f3d 100%); border:1px solid #1e3a5f; border-radius:12px; padding:7px 11px; display:flex; justify-content:space-between; align-items:center; font-family:sans-serif; color:#f8fafc; gap:6px;">
   <div style="display:flex; align-items:center; gap:6px;">
     <span style="font-size:13.5px; font-weight:900; color:#38bdf8;">⚡ BIST</span>
     <span id="led_clock" style="font-family:'Courier New', monospace; font-size:15px; font-weight:900; color:#34d399; background:#040811; padding:3px 7px; border-radius:6px; border:1px solid #10b981;">00:00:00</span>
   </div>
   <div style="display:flex; align-items:center; gap:5px; flex-shrink:0;">
-    <button id="r7_btn" onclick="toggleRadyo7()" style="background:#059669; color:#ffffff; border:none; border-radius:7px; padding:5px 9px; font-size:11.5px; font-weight:800; cursor:pointer;">📻 Radyo 7 ▶</button>
-    <a href="{APP_FULL_URL}" target="_blank" title="Tarayıcıda Aç & Ana Ekrana Ekle" style="background:#0284c7; color:#ffffff; text-decoration:none; border-radius:7px; padding:5px 8px; font-size:11.5px; font-weight:800;">📲</a>
+    <button id="r7_btn" onclick="togglePersistentRadyo7()" style="background:#059669; color:#ffffff; border:none; border-radius:7px; padding:5px 10px; font-size:11.5px; font-weight:800; cursor:pointer;">📻 Radyo 7 ▶</button>
+    <a href="{APP_FULL_URL}" target="_blank" title="Tarayıcıda Aç" style="background:#0284c7; color:#ffffff; text-decoration:none; border-radius:7px; padding:5px 8px; font-size:11.5px; font-weight:800;">📲</a>
     <a href="?sw_act=refresh&sw_sym=ALL&sw_ts={int(datetime.now().timestamp())}" target="_self" title="Yenile" style="background:#1e293b; color:#38bdf8; text-decoration:none; border:1px solid #334155; border-radius:7px; padding:4px 8px; font-size:12px; font-weight:800;">↻</a>
   </div>
 </div>
-<audio id="r7_audio" preload="none" playsinline></audio>
 <script>
   function updateClock() {{
     const now = new Date();
@@ -663,57 +666,84 @@ components.html(f"""
   setInterval(updateClock, 1000);
   updateClock();
 
-  let isPlaying = false;
-  let hlsInstance = null;
-  function toggleRadyo7() {{
-    const audio = document.getElementById('r7_audio');
+  function getParentDoc() {{
+    try {{ return window.parent.document; }} catch (e) {{ return document; }}
+  }}
+
+  function syncBtnState() {{
+    const pDoc = getParentDoc();
+    const pAudio = pDoc.getElementById('persistent_radyo7_audio');
     const btn = document.getElementById('r7_btn');
-    const hlsUrl = "{RADYO7_HTTPS_HLS}";
-    const mp3Url = "{RADYO7_HTTPS_MP3}";
-    if (!isPlaying) {{
-      btn.textContent = "⏳ Bağlanıyor...";
-      if (typeof Hls !== 'undefined' && Hls.isSupported()) {{
-        if (!hlsInstance) {{
-          hlsInstance = new Hls();
-          hlsInstance.loadSource(hlsUrl);
-          hlsInstance.attachMedia(audio);
-        }}
-        hlsInstance.on(Hls.Events.MANIFEST_PARSED, function() {{
-          audio.play().then(() => {{
-            btn.textContent = "📻 Radyo 7 ⏸";
-            btn.style.background = "#dc2626";
-          }}).catch(() => {{
-            audio.src = mp3Url;
-            audio.play();
-            btn.textContent = "📻 Radyo 7 ⏸";
-            btn.style.background = "#dc2626";
-          }});
-        }});
-        audio.play().then(() => {{
-          btn.textContent = "📻 Radyo 7 ⏸";
-          btn.style.background = "#dc2626";
-        }}).catch(() => {{}});
+    if (pAudio && !pAudio.paused && btn) {{
+      btn.textContent = "📻 Radyo 7 ⏸";
+      btn.style.background = "#dc2626";
+    }}
+  }}
+  syncBtnState();
+
+  function togglePersistentRadyo7() {{
+    const pDoc = getParentDoc();
+    const btn = document.getElementById('r7_btn');
+    let pAudio = pDoc.getElementById('persistent_radyo7_audio');
+
+    if (!pAudio) {{
+      pAudio = pDoc.createElement('audio');
+      pAudio.id = 'persistent_radyo7_audio';
+      pAudio.setAttribute('playsinline', '');
+      pDoc.body.appendChild(pAudio);
+    }}
+
+    if (pAudio.paused) {{
+      btn.textContent = "⏳ Açılıyor...";
+      const hlsUrl = "{RADYO7_HTTPS_HLS}";
+      const mp3Url = "{RADYO7_HTTPS_MP3}";
+
+      if (!pDoc.getElementById('hls_lib_script')) {{
+        const sc = pDoc.createElement('script');
+        sc.id = 'hls_lib_script';
+        sc.src = "{HLS_CDN_JS}";
+        sc.onload = function() {{ startStream(pAudio, btn, hlsUrl, mp3Url); }};
+        sc.onerror = function() {{ pAudio.src = mp3Url; pAudio.play(); btn.textContent = "📻 Radyo 7 ⏸"; btn.style.background = "#dc2626"; }};
+        pDoc.head.appendChild(sc);
       }} else {{
-        audio.src = hlsUrl;
-        audio.play().catch(() => {{
-          audio.src = mp3Url;
-          audio.play();
-        }});
-        btn.textContent = "📻 Radyo 7 ⏸";
-        btn.style.background = "#dc2626";
+        startStream(pAudio, btn, hlsUrl, mp3Url);
       }}
-      isPlaying = true;
     }} else {{
-      audio.pause();
-      isPlaying = false;
+      pAudio.pause();
       btn.textContent = "📻 Radyo 7 ▶";
       btn.style.background = "#059669";
     }}
   }}
+
+  function startStream(audioEl, btnEl, hlsUrl, mp3Url) {{
+    const pWin = window.parent || window;
+    if (pWin.Hls && pWin.Hls.isSupported()) {{
+      if (!pWin._r7Hls) {{
+        pWin._r7Hls = new pWin.Hls();
+        pWin._r7Hls.loadSource(hlsUrl);
+        pWin._r7Hls.attachMedia(audioEl);
+      }}
+      audioEl.play().then(() => {{
+        btnEl.textContent = "📻 Radyo 7 ⏸";
+        btnEl.style.background = "#dc2626";
+      }}).catch(() => {{
+        audioEl.src = mp3Url;
+        audioEl.play();
+        btnEl.textContent = "📻 Radyo 7 ⏸";
+        btnEl.style.background = "#dc2626";
+      }});
+    }} else {{
+      audioEl.src = hlsUrl;
+      audioEl.play().catch(() => {{
+        audioEl.src = mp3Url;
+        audioEl.play();
+      }});
+      btnEl.textContent = "📻 Radyo 7 ⏸";
+      btnEl.style.background = "#dc2626";
+    }}
+  }}
 </script>
 """, height=52)
-
-# ALT SAYFADAYSA EN ÜSTTE TEK TIKLA GERİ DÖN BUTONU ÇIKAR
 if st.session_state.aktif_sayfa != "🏠 Anasayfa":
     if st.button("⬅️ Ana Ekrana Geri Dön", use_container_width=True, type="primary"):
         st.session_state.aktif_sayfa = "🏠 Anasayfa"
@@ -725,7 +755,26 @@ endeksler = endeks_ve_kur_getir()
 tum_veriler, eslesme_sayaci = canli_tarama_yap()
 takip_verileri = coklu_hisse_sorgula(st.session_state.takip_listesi)
 
-# 2. CANLI ENDEKSLER KUTUSU (BIST 100 + TIKLANINCA AÇILAN BIST 30 / BIST 50 / VİOP 30)
+tarama_uyari_parcalari = []
+gorulen_uyari = set()
+for s_adi, s_liste in tum_veriler.items():
+    for item in s_liste[:8]:
+        hk = str(item[0]).strip().upper()
+        if hk not in gorulen_uyari:
+            gorulen_uyari.add(hk)
+            hf = float(item[1] or 0.0)
+            hd = float(item[2] or 0.0)
+            renk_kod = "#34d399" if hd >= 0 else "#f87171"
+            arti_s = "+" if hd > 0 else ""
+            tarama_uyari_parcalari.append(f"🚨 <b>#{hk}</b> {hf:.2f} ₺ (<span style='color:{renk_kod};'>{arti_s}%{hd:.2f}</span>)")
+
+if tarama_uyari_parcalari:
+    kayan_uyari_html = " &nbsp;&nbsp;•&nbsp;&nbsp; ".join(tarama_uyari_parcalari)
+    st.markdown(
+        f'<div class="ticker-alert-bar"><marquee behavior="scroll" direction="left" scrollamount="5">📡 <b>TARAMA SİNYALLERİ:</b> &nbsp;&nbsp; {kayan_uyari_html}</marquee></div>',
+        unsafe_allow_html=True,
+    )
+
 xu100 = endeksler.get("BIST:XU100", {"fiyat": 0.0, "degisim": 0.0, "hacim": "Veri Bekleniyor"})
 xu100_renk = "#34d399" if xu100["degisim"] >= 0 else "#f87171"
 xu100_arti = "+" if xu100["degisim"] > 0 else ""
@@ -773,22 +822,15 @@ with st.expander("📊 Tüm Endeksleri Göster (BIST 30 • BIST 50 • VİOP 30
             </div>
             """, unsafe_allow_html=True)
 
-# 3. AKILLI TAMAMLAMALI HİSSE ARAMA KUTUSU & ALARMLARIM
 tum_hisseler = tum_bist_hisse_listesi_getir()
-ac1, ac2 = st.columns([3.2, 1.3])
-with ac1:
-    secilen_arama = st.selectbox(
-        "Akıllı Hisse Ara:",
-        options=["🔍 Hisse yazın veya listeden seçin..."] + tum_hisseler,
-        index=0,
-        label_visibility="collapsed",
-    )
-with ac2:
-    if st.button(f"🔔 Alarmlarım ({len(st.session_state.alarmlar)})", use_container_width=True):
-        st.session_state.aktif_sayfa = "🔔 Alarmlarım"
-        st.rerun()
+secilen_arama = st.selectbox(
+    "Akıllı Hisse Ara:",
+    options=["🔍 Hisse yazın veya listeden seçin (Örn: THYAO, ORZAX)..."] + tum_hisseler,
+    index=0,
+    label_visibility="collapsed",
+)
 
-if secilen_arama and secilen_arama != "🔍 Hisse yazın veya listeden seçin...":
+if secilen_arama and not secilen_arama.startswith("🔍 Hisse yazın"):
     secilen_kod = secilen_arama.split("—")[0].strip().upper()
     if st.session_state.get("son_aranan_kod") != secilen_kod:
         st.session_state.son_aranan_kod = secilen_kod
@@ -800,8 +842,7 @@ if secilen_arama and secilen_arama != "🔍 Hisse yazın veya listeden seçin...
 else:
     st.session_state.son_aranan_kod = ""
 
-# 4. GEZİNME SEKMELERİ
-nav_secenekler = ["🏠 Anasayfa", "🐋 Taramalarım", "🏆 Liderler 30", "🔔 Alarmlarım"]
+nav_secenekler = ["🏠 Anasayfa", "🐋 Stratejiler", "🏆 Liderler 30", "🔔 Taramalarım"]
 if st.session_state.aktif_sayfa in nav_secenekler:
     secilen_sayfa = st.radio(
         "Menü:",
@@ -869,7 +910,6 @@ def sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False):
     </div>
     """, unsafe_allow_html=True)
 
-# SAYFA: ÖZEL DETAYLI AI ANALİZ & GRAFİK SAYFASI
 if secilen_sayfa == "📊 Analiz Detay" and st.session_state.get("secili_veri"):
     sd = st.session_state.secili_veri
     s_hisse = str(sd[0]).strip().upper()
@@ -941,7 +981,6 @@ if secilen_sayfa == "📊 Analiz Detay" and st.session_state.get("secili_veri"):
     if fig:
         st.plotly_chart(fig, use_container_width=True)
 
-# SAYFA 1: ANASAYFA
 elif secilen_sayfa == "🏠 Anasayfa":
     st.markdown(f'<div style="display:flex; justify-content:space-between; align-items:center; margin:4px 2px 6px 2px;"><span style="font-size:15px; font-weight:800; color:#f8fafc;">⭐ Favorites <span style="color:#38bdf8; font-size:12px;">({len(takip_verileri)})</span></span><span style="font-size:11px; color:#64748b;">👈 Analiz / Sil için sola kaydırın</span></div>', unsafe_allow_html=True)
     if not takip_verileri:
@@ -961,8 +1000,7 @@ elif secilen_sayfa == "🏠 Anasayfa":
         </div>
         """, unsafe_allow_html=True)
 
-# SAYFA 2: ÖZEL TARAMA MODÜLLERİM
-elif secilen_sayfa == "🐋 Taramalarım":
+elif secilen_sayfa == "🐋 Stratejiler":
     secilen_tarama = st.radio("Tarama Seçin:", list(STRATEJILER.keys()), horizontal=True, label_visibility="collapsed")
     liste = tum_veriler.get(secilen_tarama, [])
     st.markdown(f'<div style="display:flex; justify-content:space-between; margin:6px 2px;"><span style="font-size:14px; font-weight:800; color:#38bdf8;">{secilen_tarama} ({len(liste)})</span><span style="font-size:11px; color:#64748b;">👈 Sola kaydırın</span></div>', unsafe_allow_html=True)
@@ -971,7 +1009,6 @@ elif secilen_sayfa == "🐋 Taramalarım":
     for d in liste:
         sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False)
 
-# SAYFA 3: PİYASA LİDERLERİ 30
 elif secilen_sayfa == "🏆 Liderler 30":
     yukselenler, dusenler, hacimliler = piyasa_liderlerini_getir()
     l_sekme = st.radio("Liderler:", ["🚀 En Çok Yükselen 30", "🔻 En Çok Düşen 30", "💰 En Çok Hacimli 30"], horizontal=True, label_visibility="collapsed")
@@ -979,12 +1016,10 @@ elif secilen_sayfa == "🏆 Liderler 30":
     for d in hedef_l:
         sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False)
 
-# SAYFA 4: ALARMLARIM
-elif secilen_sayfa == "🔔 Alarmlarım":
-    st.subheader(f"🔔 Aktif Fiyat Alarmlarım ({len(st.session_state.alarmlar)})")
-    if not st.session_state.alarmlar:
-        st.info("Henüz kurulu alarmınız yok. Hisse satırlarını sola kaydırıp '🔔 Alarm' butonuna basarak kurabilirsiniz.")
-    else:
+elif secilen_sayfa == "🔔 Taramalarım":
+    st.markdown('<div style="font-size:15px; font-weight:800; color:#38bdf8; margin:4px 0 8px 2px;">📡 Canlı Tarama Uyarıları & Alarmlar</div>', unsafe_allow_html=True)
+    if st.session_state.alarmlar:
+        st.caption("🔔 Kurulu Fiyat Alarmlarım")
         alarm_verileri = coklu_hisse_sorgula(list(st.session_state.alarmlar.keys()))
         for d in alarm_verileri:
             hk = str(d[0]).strip().upper()
@@ -993,5 +1028,19 @@ elif secilen_sayfa == "🔔 Alarmlarım":
             durum = "🚨 HEDEF ULAŞILDI!" if gf >= hf else f"⏳ Hedef: {hf:.2f} ₺"
             st.markdown(f'<div class="swipe-container"><div class="swipe-main"><b>#{hk} • {gf:.2f} ₺</b><span style="color:#38bdf8; font-weight:800;">{durum}</span></div></div>', unsafe_allow_html=True)
             if st.button(f"🗑️ #{hk} Alarmını Sil", key=f"del_al_{hk}"):
-                del st.session_state.alarmlar[hk]
+                st.session_state.alarmlar.pop(hk, None)
                 st.rerun()
+
+    st.caption("🚨 Özel Stratejilerden Düşen Son Hisseler")
+    birlesik_sinyaller = []
+    eklenenler = set()
+    for s_adi, s_liste in tum_veriler.items():
+        for d in s_liste:
+            hk = str(d[0]).strip().upper()
+            if hk not in eklenenler:
+                eklenenler.add(hk)
+                birlesik_sinyaller.append(d)
+    if not birlesik_sinyaller:
+        st.info("Şu an özel taramalardan düşen aktif sinyal bulunmuyor.")
+    for d in birlesik_sinyaller:
+        sola_kaydirmali_hisse_satiri_ciz(d, silinebilir_favori=False)
