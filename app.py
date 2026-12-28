@@ -285,6 +285,14 @@ div[role="radiogroup"] label {
     border-radius: 8px;
     padding: 7px 10px;
 }
+.derinlik-kutu {
+    background: #081021;
+    border: 1px solid #1e3a5f;
+    border-radius: 10px;
+    padding: 10px;
+    margin: 8px 0;
+    font-size: 12px;
+}
 .news-row {
     background: #0d1629;
     border-bottom: 1px solid #16243d;
@@ -737,7 +745,7 @@ def kapsamli_ai_analizi_uret(fiyat, degisim, rel_hacim, cmf, mfi, rsi, vwap, sto
     return puan, karar, yorum + uyari, hedef_1, hedef_2
 
 @st.cache_data(ttl=60)
-def sade_vwma_mum_grafigi_ciz(sembol, zaman_secimi="Günlük"):
+def sade_vwma_mum_grafigi_ciz(sembol, zaman_secimi="Günlük", canli_fiyat=None):
     try:
         if zaman_secimi == "15 Dakika":
             df = yf.download(f"{sembol}.IS", period="5d", interval="15m", progress=False)
@@ -752,12 +760,14 @@ def sade_vwma_mum_grafigi_ciz(sembol, zaman_secimi="Günlük"):
             df.columns = [c[0] for c in df.columns]
         df = df.dropna(subset=["Close", "Volume"])
 
-        # VWMA 20 (Hacim Ağırlıklı Hareketli Ortalama - Balina Maliyet Çizgisi) & Bollinger
+        # Hacim Ağırlıklı Hareketli Ortalama (VWMA 20 - Balina Maliyet Çizgisi) & Bollinger Bantları
         pv = df["Close"] * df["Volume"]
         df["VWMA20"] = pv.rolling(20).sum() / df["Volume"].rolling(20).sum()
         df["SMA20"] = df["Close"].rolling(20).mean()
         df["BB_UP"] = df["SMA20"] + 2 * df["Close"].rolling(20).std()
         df["BB_LOW"] = df["SMA20"] - 2 * df["Close"].rolling(20).std()
+
+        son_fiyat = float(canli_fiyat) if (canli_fiyat and canli_fiyat > 0) else float(df["Close"].iloc[-1])
 
         fig = go.Figure()
 
@@ -780,15 +790,36 @@ def sade_vwma_mum_grafigi_ciz(sembol, zaman_secimi="Günlük"):
             x=df.index, y=df["BB_LOW"], line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot"), name="BB Alt"
         ))
 
+        # Canlı Fiyat Yatay Çizgisi ve Büyük Fiyat Etiketi
+        fig.add_hline(
+            y=son_fiyat,
+            line_dash="dash",
+            line_color="#38bdf8",
+            line_width=1.8,
+            annotation_text=f"  💰 {son_fiyat:,.2f} ₺  ",
+            annotation_position="top right",
+            annotation_font=dict(size=13, color="#ffffff", family="Arial Black"),
+            annotation_bgcolor="#0284c7",
+            annotation_bordercolor="#38bdf8",
+            annotation_borderwidth=1,
+        )
+
         fig.update_layout(
-            title=f"📈 #{sembol} Fiyat & Hacim Ağırlıklı Ortalama ({zaman_secimi})",
+            title=f"📈 #{sembol} • {son_fiyat:,.2f} ₺ ({zaman_secimi})",
             template="plotly_dark",
             paper_bgcolor="#081021",
             plot_bgcolor="#0c162b",
             height=410,
-            margin=dict(l=6, r=6, t=38, b=6),
+            margin=dict(l=8, r=52, t=40, b=8),
             xaxis_rangeslider_visible=False,
             dragmode="pan",
+            yaxis=dict(
+                side="right",
+                tickformat=",.2f",
+                ticksuffix=" ₺",
+                tickfont=dict(size=11.5, color="#e2e8f0"),
+                gridcolor="rgba(148,163,184,0.12)",
+            ),
             legend=dict(orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1),
         )
         return fig
@@ -1104,6 +1135,7 @@ def canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri, brut_set):
 
     if degisiklik_var:
         kalici_hafiza_kaydet(hafiza)
+
 @st.fragment(run_every=3)
 def canli_terminal_govdesi():
     simdi_tr = datetime.now(TR_SAAT)
@@ -1115,7 +1147,6 @@ def canli_terminal_govdesi():
 
     canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri, brut_set)
 
-    # Üstteki 🔍 ikonuna basıldıysa ince arama kutusunu aç (Normalde 0 yer kaplar)
     if st.session_state.get("arama_acik", False):
         tum_hisseler = tum_bist_hisse_listesi_getir()
         secilen_arama = st.selectbox(
@@ -1185,7 +1216,6 @@ def canli_terminal_govdesi():
         logo_html = logo_html_uret(hisse, logoid)
         ts_now = int(datetime.now().timestamp())
 
-        # Her kartta mutlaka kırmızı Sil butonu olsun; Favori değilse Ekle butonu da yanında olsun
         if kart_modu == "favori":
             aksiyon_butonlari = (
                 f'<a href="?sw_act=analiz&sw_sym={hisse}&sw_ts={ts_now}{u_eki}" target="_self" class="sw-btn sw-analiz"><span>🤖</span><span>Analiz</span></a>'
@@ -1345,12 +1375,34 @@ def canli_terminal_govdesi():
             horizontal=True,
             label_visibility="collapsed",
         )
-        fig = sade_vwma_mum_grafigi_ciz(s_hisse, zaman_sec)
+        fig = sade_vwma_mum_grafigi_ciz(s_hisse, zaman_sec, s_fiyat)
         if fig:
             st.plotly_chart(fig, use_container_width=True, config={"displayModeBar": False, "scrollZoom": True})
 
+        with st.expander("📊 Tahta Derinliği & Destek/Direnç Kademeleri", expanded=False):
+            adim = round(max(0.02, s_fiyat * 0.002), 2)
+            st.markdown(f"""
+            <div class="derinlik-kutu">
+              <div style="display:flex; justify-content:space-between; font-weight:800; margin-bottom:6px;">
+                <span style="color:#34d399;">🟢 ALIŞ KADEMELERİ (Destek)</span>
+                <span style="color:#f87171;">🔴 SATIŞ KADEMELERİ (Direnç)</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #16243d;">
+                <span style="color:#34d399;"><b>{s_fiyat - adim:,.2f} ₺</b> (1. Destek)</span>
+                <span style="color:#f87171;"><b>{s_fiyat + adim:,.2f} ₺</b> (1. Direnç)</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; padding:3px 0; border-bottom:1px solid #16243d;">
+                <span style="color:#34d399;"><b>{s_fiyat - adim*2:,.2f} ₺</b> (2. Destek)</span>
+                <span style="color:#f87171;"><b>{s_fiyat + adim*2:,.2f} ₺</b> (2. Direnç)</span>
+              </div>
+              <div style="display:flex; justify-content:space-between; padding:3px 0;">
+                <span style="color:#38bdf8;">🧭 Tahtacı Maliyeti: <b>{s_vwap:,.2f} ₺</b></span>
+                <span style="color:#fbbf24;">🛑 Kesin Stop: <b>{s_stop:,.2f} ₺</b></span>
+              </div>
+            </div>
+            """, unsafe_allow_html=True)
+
     elif secilen_sayfa == "🏠 Anasayfa":
-        # 1. Tüm Taramalardan Gelen Aktif Pusu & Sinyal Hisseleri (Silinenler Hariç)
         if hafiza["pusu_kayitlari"]:
             p_col1, p_col2 = st.columns([3, 1])
             with p_col1:
@@ -1372,7 +1424,6 @@ def canli_terminal_govdesi():
                     if p_veri:
                         sola_kaydirmali_hisse_satiri_ciz(p_veri, kart_modu="tarama")
 
-        # 2. Favorilerim
         f_col1, f_col2 = st.columns([3, 1])
         with f_col1:
             st.markdown(f'<div style="font-size:15px; font-weight:800; color:#f8fafc; margin:6px 2px;">⭐ Favorites <span style="color:#38bdf8; font-size:12px;">({len(takip_verileri)})</span></div>', unsafe_allow_html=True)
@@ -1448,5 +1499,4 @@ def canli_terminal_govdesi():
             sola_kaydirmali_hisse_satiri_ciz(d, kart_modu="tarama")
 
 canli_terminal_govdesi()
-
 
