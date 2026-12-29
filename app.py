@@ -236,11 +236,14 @@ def tam_tl_formatla(tl_deger):
 def kisa_hacim_formatla(tl_deger):
     if tl_deger is None or tl_deger <= 0:
         return "0 ₺"
+    if tl_deger >= 1_000_000_000_000:
+        return "Canlı Akış"
     if tl_deger >= 1_000_000_000:
         return f"{tl_deger / 1_000_000_000:.2f} Mr ₺"
     elif tl_deger >= 1_000_000:
         return f"{tl_deger / 1_000_000:.1f} Mn ₺"
     return tam_tl_formatla(tl_deger)
+
 
 def logo_html_uret(sembol, logoid=None):
     if logoid and str(logoid).strip() and str(logoid) != "None":
