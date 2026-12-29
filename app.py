@@ -512,6 +512,36 @@ def ham_tarama_cek():
     cerez = tv_cookies_getir()
     for strateji_adi, filtreler in STRATEJILER.items():
         sorgu = {
+            "filter": filtreler,
+            "options": {"lang": "tr"},
+            "markets": ["turkey"],
+            "symbols": {"query": {"types": []}, "tickers": []},
+            "columns": KOLON_LISTESI,
+            "sort": {"sortBy": "relative_volume_10d_calc", "sortOrder": "desc"},
+            "range": [0, 60],
+        }
+        try:
+            r = requests.post(TV_SCAN_URL, json=sorgu, headers=TV_HEADERS, cookies=cerez, timeout=15)
+            if r.status_code != 200:
+                tum_veriler[strateji_adi] = []
+                continue
+            onayli_liste = []
+            for item in r.json().get("data", []):
+                d = item.get("d", [])
+                if len(d) < 14 or d[0] is None or d[1] is None:
+                    continue
+                hisse = str(d[0]).strip().upper()
+                onayli_liste.append(d)
+                eslesme_sayaci[hisse] = eslesme_sayaci.get(hisse, 0) + 1
+            tum_veriler[strateji_adi] = onayli_liste
+        except Exception:
+            tum_veriler[strateji_adi] = []
+    return tum_veriler, eslesme_sayaci
+
+    tum_veriler, eslesme_sayaci = {}, {}
+    cerez = tv_cookies_getir()
+    for strateji_adi, filtreler in STRATEJILER.items():
+        sorgu = {
             "columns": [{"id": "TickerUniversal", "params": {}}],
             "market_settings": {"markets": ["turkey"], "is_primary_listing": False},
             "scanner_product_label": "popup-screener-stock",
