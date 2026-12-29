@@ -29,13 +29,14 @@ TV_HEADERS = {
 def telegram_mesaj_gonder(metin):
     url = f"{TG_API_BASE}{TELEGRAM_BOT_TOKEN}/sendMessage"
     try:
-        requests.post(
+        r = requests.post(
             url,
             json={"chat_id": TELEGRAM_CHAT_ID, "text": metin, "parse_mode": "HTML"},
             timeout=10,
         )
+        return r.status_code == 200
     except Exception:
-        pass
+        return False
 
 def brut_takas_listesi_getir():
     brut_set = set()
@@ -70,6 +71,7 @@ def tarama_ve_alarm_dongusu():
     brut_set = set()
     son_brut_guncelleme = 0
 
+    time.sleep(3)
     telegram_mesaj_gonder(
         "🤖 <b>BIST 7/24 Telegram Alarm Robotu Güncellendi!</b>\n"
         "Yeni 3 stratejiniz (1. Balina Takibi, 2. CMF Taraması, 3. CMF MFI) aktif."
@@ -173,6 +175,12 @@ def tarama_ve_alarm_dongusu():
 
 class SaglikKontrolHandler(BaseHTTPRequestHandler):
     def do_GET(self):
+        if "/test" in self.path:
+            basarili = telegram_mesaj_gonder("✅ <b>TEST BAŞARILI!</b> Telegram robotunuz 7/24 aktif ve sorunsuz çalışıyor.")
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"Telegram Test Mesaji Gonderildi!" if basarili else b"Telegram Hatasi")
+            return
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b"BIST Telegram Robotu Aktif")
@@ -184,4 +192,3 @@ if __name__ == "__main__":
     t.start()
     port = int(os.environ.get("PORT", 10000))
     HTTPServer(("0.0.0.0", port), SaglikKontrolHandler).serve_forever()
-
