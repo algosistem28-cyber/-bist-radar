@@ -6,22 +6,28 @@ import threading
 import time
 import xml.etree.ElementTree as ET
 import requests
-import yfinance as yf
 from ayarlar import STRATEJILER, TR_SAAT
 
 TELEGRAM_BOT_TOKEN = "6411229537:AAFgf2ok1PfwKEf8OIvN2JHhZheRFYZITtM"
 TELEGRAM_CHAT_ID = "1469786909"
 TV_SESSION_ID = "ixhkuu86ag3cifm1ifdlo8qbgbd5anvn"
+TV_SESSION_SIGN = "v3:JEInMCJI0/C2tfiSK1Hx0DHDGU5nsv91sKcwD7tZgjU="
 
 PUSU_DUSUS_ORANI = 1.5
 KAR_AL_ORANI = 3.0
 MAX_GUNLUK_TUR = 2
 
-TV_SCAN_URL = "https://tradingview.com"
-TV_HEADERS = {"User-Agent": "Mozilla/5.0"}
+TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
+TG_API_BASE = "".join(["https://", "api.telegram.", "org/bot"])
+BRUT_RSS_URL = "".join(["https://", "news.google.", "com/rss/search?q=brut+takas+tedbir+KAP+BIST&hl=tr&gl=TR&ceid=TR:tr"])
+TV_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Origin": "https://tradingview.com",
+    "Referer": "https://tradingview.com",
+}
 
 def telegram_mesaj_gonder(metin):
-    url = f"https://telegram.org{TELEGRAM_BOT_TOKEN}/sendMessage"
+    url = f"{TG_API_BASE}{TELEGRAM_BOT_TOKEN}/sendMessage"
     try:
         requests.post(
             url,
@@ -33,9 +39,8 @@ def telegram_mesaj_gonder(metin):
 
 def brut_takas_listesi_getir():
     brut_set = set()
-    rss_url = "https://google.com"
     try:
-        r = requests.get(rss_url, headers=TV_HEADERS, timeout=8)
+        r = requests.get(BRUT_RSS_URL, headers=TV_HEADERS, timeout=8)
         if r.status_code == 200:
             root = ET.fromstring(r.content)
             for item in root.findall(".//item")[:20]:
@@ -50,27 +55,13 @@ def brut_takas_listesi_getir():
         pass
     return brut_set
 
-def bb50_yukari_kesiyor_mu(hisse_kodu, canli_fiyat):
-    try:
-        df = yf.download(f"{hisse_kodu}.IS", period="4mo", interval="1d", progress=False)
-        if df.empty or len(df) < 51:
-            return False
-        kapanislar = df["Close"].squeeze().dropna()
-        if len(kapanislar) < 51:
-            return False
-        dun_50 = kapanislar.iloc[-51:-1]
-        dun_kapanis = float(kapanislar.iloc[-2])
-        dun_bb_ust = float(dun_50.mean() + 2 * dun_50.std(ddof=0))
-        bugun_49 = kapanislar.iloc[-50:-1].tolist() + [canli_fiyat]
-        ort_50 = sum(bugun_49) / 50.0
-        var_50 = sum((x - ort_50) ** 2 for x in bugun_49) / 50.0
-        bugun_bb_ust = ort_50 + 2 * (var_50 ** 0.5)
-        return (dun_kapanis <= dun_bb_ust) and (canli_fiyat > bugun_bb_ust)
-    except Exception:
-        return False
-
 def tarama_ve_alarm_dongusu():
-    cookies = {"sessionid": TV_SESSION_ID} if TV_SESSION_ID else {}
+    cookies = {}
+    if TV_SESSION_ID:
+        cookies["sessionid"] = TV_SESSION_ID
+    if TV_SESSION_SIGN:
+        cookies["sessionid_sign"] = TV_SESSION_SIGN
+
     aktif_gun = ""
     pusu_kayitlari = {}
     gunluk_tur_sayaci = {}
@@ -79,7 +70,10 @@ def tarama_ve_alarm_dongusu():
     brut_set = set()
     son_brut_guncelleme = 0
 
-    telegram_mesaj_gonder("🤖 <b>BIST 7/24 Telegram Alarm Robotu Başlatıldı!</b>\nUygulama kapalı olsa bile sinyaller, pusu alımları ve devre kesiciler anında buraya düşecektir.")
+    telegram_mesaj_gonder(
+        "🤖 <b>BIST 7/24 Telegram Alarm Robotu Güncellendi!</b>\n"
+        "Yeni 3 stratejiniz (1. Balina Takibi, 2. CMF Taraması, 3. CMF MFI) aktif."
+    )
 
     while True:
         try:
@@ -106,7 +100,7 @@ def tarama_ve_alarm_dongusu():
                         "symbols": {"query": {"types": []}, "tickers": []},
                         "columns": ["name", "close", "change", "relative_volume_10d_calc"],
                         "sort": {"sortBy": "relative_volume_10d_calc", "sortOrder": "desc"},
-                        "range": [0, 40],
+                        "range": [0, 60],
                     }
                     r = requests.post(TV_SCAN_URL, json=sorgu, headers=TV_HEADERS, cookies=cookies, timeout=12)
                     if r.status_code != 200:
@@ -119,10 +113,6 @@ def tarama_ve_alarm_dongusu():
                         fiyat = float(d[1])
                         degisim = float(d[2] or 0.0)
                         rel_h = float(d[3] or 0.0)
-
-                        if "1. BALİNA TAKİBİ" in strateji_adi:
-                            if not bb50_yukari_kesiyor_mu(hk, fiyat):
-                                continue
 
                         guncel_harita[hk] = (fiyat, degisim)
                         tur_sayisi = gunluk_tur_sayaci.get(hk, 0)
@@ -194,3 +184,4 @@ if __name__ == "__main__":
     t.start()
     port = int(os.environ.get("PORT", 10000))
     HTTPServer(("0.0.0.0", port), SaglikKontrolHandler).serve_forever()
+
