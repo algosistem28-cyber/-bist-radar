@@ -5,7 +5,6 @@ TR_SAAT = timezone(timedelta(hours=3))
 ORTAK_BIST_FILTRE = [
     {"left": "exchange", "operation": "equal", "right": "BIST"},
     {"left": "type", "operation": "equal", "right": "stock"},
-    {"left": "is_primary", "operation": "equal", "right": True},
 ]
 
 STRATEJILER = {
@@ -15,12 +14,12 @@ STRATEJILER = {
         {"left": "VWAP", "operation": "less", "right": "close"},
         {"left": "relative_volume_10d_calc", "operation": "greater", "right": 1.5},
         {"left": "SMA50", "operation": "less", "right": "close"},
-        {"left": "BB.upper", "operation": "crosses_below", "right": "close"},
+        {"left": "close", "operation": "crosses_above", "right": "BB.upper"},
         {"left": "ChaikinMoneyFlow", "operation": "greater", "right": 0.05},
         {"left": "MoneyFlow", "operation": "greater", "right": 70},
     ],
     "2. CMF TARAMASI": ORTAK_BIST_FILTRE + [
-        {"left": "P.SAR|60", "operation": "less", "right": "close|60"},
+        {"left": "P.SAR|1W", "operation": "less", "right": "close"},
         {"left": "ChaikinMoneyFlow", "operation": "greater", "right": 0.05},
         {"left": "ChaikinMoneyFlow|240", "operation": "greater", "right": 0.05},
         {"left": "ChaikinMoneyFlow|60", "operation": "greater", "right": 0.05},
@@ -38,8 +37,8 @@ STRATEJILER = {
         {"left": "MoneyFlow|60", "operation": "greater", "right": 50},
         {"left": "relative_volume_10d_calc", "operation": "greater", "right": 1.2},
         {"left": "VWAP", "operation": "less", "right": "close"},
-        {"left": "P.SAR|60", "operation": "less", "right": "close|60"},
+        {"left": "P.SAR|1W", "operation": "less", "right": "close"},
         {"left": "VWMA", "operation": "less", "right": "close"},
-        {"left": "BB.upper", "operation": "crosses_below", "right": "close"},
+        {"left": "close", "operation": "crosses_above", "right": "BB.upper"},
     ],
 }
