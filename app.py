@@ -73,6 +73,7 @@ div[role="radiogroup"] label { color: #cbd5e1 !important; font-weight: 700 !impo
 """, unsafe_allow_html=True)
 
 TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
+TV_FACADE_URL = "".join(["https://", "screener-facade.", "tradingview.", "com/screener-facade/api/v1/standalone-screener/scan?screener_key=stock&version=68"])
 TV_WEB_URL = "".join(["https://", "tr.tradingview.", "com/"])
 TV_WS_URL = "".join(["wss://", "data.tradingview.", "com/socket.io/websocket"])
 TV_LOGO_BASE = "".join(["https://", "s3-symbol-logo.tradingview.", "com/"])
@@ -81,7 +82,7 @@ RADYO7_HTTPS_HLS = "".join(["https://", "moondigitaledge.radyotvonline.", "net/r
 HLS_CDN_JS = "".join(["https://", "cdn.jsdelivr.", "net/npm/hls.js@latest"])
 TV_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-    "Origin": "https://tradingview.com",
+    "Origin": "https://tr.tradingview.com",
     "Referer": "https://tradingview.com",
 }
 
@@ -122,7 +123,7 @@ def canli_ws_motorunu_baslat():
                 qs = "qs_" + "".join(random.choices(string.ascii_lowercase, k=12))
                 ws = websocket.create_connection(
                     TV_WS_URL,
-                    header=["Origin: https://tradingview.com", "User-Agent: Mozilla/5.0"],
+                    header=["Origin: https://tr.tradingview.com", "User-Agent: Mozilla/5.0"],
                     timeout=15,
                 )
                 ws.settimeout(2.0)
@@ -502,33 +503,36 @@ def piyasa_liderlerini_getir():
         return []
     return liste_cek("change", "desc"), liste_cek("change", "asc"), liste_cek("Value.Traded", "desc")
 
-@st.cache_data(ttl=6)
+@st.cache_data(ttl=8)
 def ham_tarama_cek():
     tum_veriler, eslesme_sayaci = {}, {}
     cerez = tv_cookies_getir()
     for strateji_adi, filtreler in STRATEJILER.items():
         sorgu = {
-            "filter": filtreler,
-            "options": {"lang": "tr"},
-            "markets": ["turkey"],
-            "symbols": {"query": {"types": []}, "tickers": []},
-            "columns": KOLON_LISTESI,
-            "sort": {"sortBy": "relative_volume_10d_calc", "sortOrder": "desc"},
-            "range": [0, 60],
+            "columns": [{"id": "TickerUniversal", "params": {}}],
+            "market_settings": {"markets": ["turkey"], "is_primary_listing": False},
+            "scanner_product_label": "popup-screener-stock",
+            "sort": {"sortBy": {"id": "Volume", "params": {"resolution": "TimeResolution1D"}}, "sortOrder": "desc"},
+            "range": [0, 100],
+            "lang": "tr",
+            "filters": filtreler,
         }
         try:
-            r = requests.post(TV_SCAN_URL, json=sorgu, headers=TV_HEADERS, cookies=cerez, timeout=15)
+            r = requests.post(TV_FACADE_URL, json=sorgu, headers=TV_HEADERS, cookies=cerez, timeout=15)
             if r.status_code != 200:
                 tum_veriler[strateji_adi] = []
                 continue
-            onayli_liste = []
+            bulunan_kodlar = []
             for item in r.json().get("data", []):
-                d = item.get("d", [])
-                if len(d) < 14 or d[0] is None or d[1] is None:
-                    continue
-                hisse = str(d[0]).strip().upper()
-                onayli_liste.append(d)
-                eslesme_sayaci[hisse] = eslesme_sayaci.get(hisse, 0) + 1
+                sem_tam = str(item.get("s", ""))
+                if ":" in sem_tam:
+                    hk = sem_tam.split(":")[-1].strip().upper()
+                    if hk and hk not in bulunan_kodlar:
+                        bulunan_kodlar.append(hk)
+            onayli_liste = ham_coklu_hisse_cek(tuple(bulunan_kodlar)) if bulunan_kodlar else []
+            for d in onayli_liste:
+                hk = str(d[0]).strip().upper()
+                eslesme_sayaci[hk] = eslesme_sayaci.get(hk, 0) + 1
             tum_veriler[strateji_adi] = onayli_liste
         except Exception:
             tum_veriler[strateji_adi] = []
