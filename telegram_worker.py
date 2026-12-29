@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 import requests
 from ayarlar import STRATEJILER, TR_SAAT
 
-TELEGRAM_BOT_TOKEN = "6411229537:AAFgf2ok1PfwKEf8OIvN2JHhZheRFYZITtM"
+TELEGRAM_BOT_TOKEN = "6411229537:AAFgf2ok1PfwkEf8OIvN2JHhZheRFYZITtM"
 TELEGRAM_CHAT_ID = "1469786909"
 TV_SESSION_ID = "ixhkuu86ag3cifm1ifdlo8qbgbd5anvn"
 TV_SESSION_SIGN = "v3:JEInMCJI0/C2tfiSK1Hx0DHDGU5nsv91sKcwD7tZgjU="
@@ -72,8 +72,8 @@ def tarama_ve_alarm_dongusu():
 
     time.sleep(3)
     telegram_mesaj_gonder(
-        "🤖 <b>BIST 7/24 Telegram Alarm Robotu Güncellendi!</b>\n"
-        "Yeni 3 stratejiniz (1. Balina Takibi, 2. CMF Taraması, 3. CMF MFI) aktif."
+        "🤖 <b>BIST 7/24 Telegram Alarm Robotu Aktif!</b>\n"
+        "Yeni 3 stratejiniz (1. Balina Takibi, 2. CMF Taraması, 3. CMF MFI) çalışıyor."
     )
 
     while True:
