@@ -17,9 +17,9 @@ PUSU_DUSUS_ORANI = 1.5
 KAR_AL_ORANI = 3.0
 MAX_GUNLUK_TUR = 2
 
-TV_SCAN_URL = "https://tradingview.com"
-TG_API_URL = f"https://telegram.org{TELEGRAM_BOT_TOKEN}/sendMessage"
-BRUT_RSS_URL = "https://google.com"
+TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
+TG_API_URL = "".join(["https://", "api.", "telegram.", "org/bot", TELEGRAM_BOT_TOKEN, "/sendMessage"])
+BRUT_RSS_URL = "".join(["https://", "news.", "google.", "com/rss/search?q=brut+takas+tedbir+KAP+BIST&hl=tr&gl=TR&ceid=TR:tr"])
 TV_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Origin": "https://tradingview.com",
