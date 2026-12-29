@@ -1,16 +1,22 @@
 from datetime import datetime
 import json
 import os
+import random
 import re
+import string
+import threading
+import time
 import xml.etree.ElementTree as ET
 import plotly.graph_objects as go
 import requests
 import streamlit as st
 import streamlit.components.v1 as components
+import websocket
 import yfinance as yf
 from ayarlar import STRATEJILER, TR_SAAT
 
 TV_SESSION_ID = "ixhkuu86ag3cifm1ifdlo8qbgbd5anvn"
+TV_SESSION_SIGN = "v3:JEInMCJI0/C2tfiSK1Hx0DHDGU5nsv91sKcwD7tZgjU="
 PUSU_DUSUS_ORANI = 1.5
 KAR_AL_ORANI = 3.0
 MAX_GUNLUK_TUR = 2
@@ -25,292 +31,164 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-header[data-testid="stHeader"],
-footer,
-#MainMenu,
-[data-testid="stToolbar"],
-[data-testid="stDecoration"],
-[data-testid="stStatusWidget"],
-[data-testid="manage-app-button"],
-.stDeployButton,
-iframe[title*="badge"],
-iframe[src*="badge"],
-div[class*="viewerBadge"],
-div[class*="StatusWidget"],
-a[href*="streamlit.io"] {
+header[data-testid="stHeader"], footer, #MainMenu, [data-testid="stToolbar"],
+[data-testid="stDecoration"], [data-testid="stStatusWidget"], .stDeployButton,
+iframe[title*="badge"], div[class*="viewerBadge"], a[href*="streamlit.io"] {
     display: none !important;
-    visibility: hidden !important;
-    height: 0px !important;
-    width: 0px !important;
-    opacity: 0 !important;
 }
-
 html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"], section.main {
     background-color: #060b16 !important;
     background: radial-gradient(circle at top, #0c1930 0%, #060b16 65%, #040811 100%) !important;
     color: #e2e8f0 !important;
     font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
 }
-.block-container {
-    padding-top: 0.25rem !important;
-    padding-bottom: 1rem !important;
-    max-width: 980px !important;
-    margin: 0 auto !important;
-}
-
-.stButton > button, .stLinkButton > a {
-    background: #0f1c33 !important;
-    color: #e2e8f0 !important;
-    border: 1px solid #1e3a5f !important;
-    border-radius: 8px !important;
-    font-weight: 700 !important;
-    font-size: 11px !important;
-    padding: 0.20rem 0.45rem !important;
-}
-.stButton > button:hover, .stLinkButton > a:hover {
-    background: #162b4d !important;
-    border-color: #38bdf8 !important;
-    color: #ffffff !important;
-}
-.stButton > button[kind="primary"] {
-    background: linear-gradient(90deg, #0284c7 0%, #2563eb 100%) !important;
-    border: none !important;
-    color: #ffffff !important;
-}
-
-div[data-baseweb="select"] > div {
-    background-color: #0d172a !important;
-    color: #f8fafc !important;
-    border: 1px solid #1e3a5f !important;
-    border-radius: 8px !important;
-    min-height: 30px !important;
-    height: 30px !important;
-    font-size: 11px !important;
-}
-div[data-baseweb="select"] span, div[data-baseweb="select"] input {
-    color: #f8fafc !important;
-    font-size: 11px !important;
-}
-ul[role="listbox"] {
-    background-color: #0b1426 !important;
-    border: 1px solid #1e3a5f !important;
-}
-ul[role="listbox"] li {
-    color: #e2e8f0 !important;
-    font-size: 12px !important;
-}
-ul[role="listbox"] li:hover {
-    background-color: #162b4d !important;
-}
-
-div[role="radiogroup"] {
-    background-color: #0b1324 !important;
-    padding: 4px 8px !important;
-    border-radius: 9px !important;
-    border: 1px solid #172542 !important;
-}
-div[role="radiogroup"] label {
-    color: #cbd5e1 !important;
-    font-weight: 700 !important;
-    font-size: 12px !important;
-}
-
-.swipe-container {
-    display: flex;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    background: #0e182d;
-    border: 1px solid #182947;
-    border-radius: 12px;
-    margin-bottom: 8px;
-}
+.block-container { padding-top: 0.25rem !important; padding-bottom: 1rem !important; max-width: 980px !important; margin: 0 auto !important; }
+.stButton > button, .stLinkButton > a { background: #0f1c33 !important; color: #e2e8f0 !important; border: 1px solid #1e3a5f !important; border-radius: 8px !important; font-weight: 700 !important; font-size: 11px !important; padding: 0.20rem 0.45rem !important; }
+.stButton > button[kind="primary"] { background: linear-gradient(90deg, #0284c7 0%, #2563eb 100%) !important; border: none !important; color: #ffffff !important; }
+div[data-baseweb="select"] > div { background-color: #0d172a !important; color: #f8fafc !important; border: 1px solid #1e3a5f !important; border-radius: 8px !important; min-height: 30px !important; height: 30px !important; font-size: 11px !important; }
+div[role="radiogroup"] { background-color: #0b1324 !important; padding: 4px 8px !important; border-radius: 9px !important; border: 1px solid #172542 !important; }
+div[role="radiogroup"] label { color: #cbd5e1 !important; font-weight: 700 !important; font-size: 12px !important; }
+.swipe-container { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; -webkit-overflow-scrolling: touch; scrollbar-width: none; background: #0e182d; border: 1px solid #182947; border-radius: 12px; margin-bottom: 8px; }
 .swipe-container::-webkit-scrollbar { display: none; }
-.swipe-main {
-    min-width: 100%;
-    scroll-snap-align: start;
-    padding: 10px 12px;
-    box-sizing: border-box;
-}
-.swipe-actions {
-    scroll-snap-align: end;
-    display: flex;
-    align-items: stretch;
-    flex-shrink: 0;
-}
-.sw-btn {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    padding: 0 12px;
-    text-decoration: none !important;
-    font-size: 10.5px;
-    font-weight: 800;
-    color: #ffffff !important;
-    gap: 2px;
-    min-width: 56px;
-}
-.sw-analiz { background: #0284c7; }
-.sw-alarm { background: #d97706; }
-.sw-fav { background: #059669; }
-.sw-del { background: #dc2626; }
-
-.ticker-alert-bar {
-    background: linear-gradient(90deg, #0b192e 0%, #102a45 50%, #0b192e 100%);
-    border: 1px solid #0284c7;
-    border-radius: 9px;
-    padding: 4px 9px;
-    margin-bottom: 5px;
-    font-size: 11.5px;
-    font-weight: 700;
-    color: #e0f2fe;
-}
-.hacim-bandi {
-    background: #0b1426;
-    border: 1px solid #1e3a5f;
-    border-radius: 9px;
-    padding: 5px 10px;
-    margin-bottom: 5px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 11px;
-    flex-wrap: wrap;
-    gap: 6px;
-}
-.vt-logo {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    object-fit: cover;
-    background: #162542;
-    border: 1px solid #263f6b;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 800;
-    font-size: 11.5px;
-    color: #38bdf8;
-    flex-shrink: 0;
-}
-.badge-up {
-    background: rgba(16, 185, 129, 0.16);
-    color: #34d399;
-    border: 1px solid rgba(16, 185, 129, 0.35);
-    padding: 2px 7px;
-    border-radius: 6px;
-    font-weight: 800;
-    font-size: 11.5px;
-}
-.badge-down {
-    background: rgba(239, 68, 68, 0.16);
-    color: #f87171;
-    border: 1px solid rgba(239, 68, 68, 0.35);
-    padding: 2px 7px;
-    border-radius: 6px;
-    font-weight: 800;
-    font-size: 11.5px;
-}
-.pill-hacim {
-    background: rgba(16, 185, 129, 0.14);
-    border: 1px solid rgba(16, 185, 129, 0.4);
-    color: #34d399;
-    padding: 2px 7px;
-    border-radius: 6px;
-    font-size: 10.5px;
-    font-weight: 800;
-    display: inline-block;
-}
-.pill-radar {
-    background: rgba(56, 189, 248, 0.15);
-    border: 1px solid rgba(56, 189, 248, 0.45);
-    color: #38bdf8;
-    padding: 2px 7px;
-    border-radius: 6px;
-    font-size: 10.5px;
-    font-weight: 800;
-    display: inline-block;
-}
-.pill-brut {
-    background: rgba(220, 38, 38, 0.25);
-    border: 1px solid #ef4444;
-    color: #fca5a5;
-    padding: 2px 7px;
-    border-radius: 6px;
-    font-size: 10.5px;
-    font-weight: 900;
-    display: inline-block;
-}
-.pill-pusu {
-    background: rgba(245, 158, 11, 0.15);
-    border: 1px solid rgba(245, 158, 11, 0.45);
-    color: #fbbf24;
-    padding: 3px 8px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 800;
-    margin-top: 5px;
-    display: block;
-}
-.pill-devre {
-    background: rgba(239, 68, 68, 0.22);
-    border: 1px solid #ef4444;
-    color: #fca5a5;
-    padding: 4px 8px;
-    border-radius: 6px;
-    font-size: 11px;
-    font-weight: 900;
-    margin-top: 5px;
-    display: block;
-}
-.ai-panel {
-    background: linear-gradient(145deg, #0b1528 0%, #0f203d 100%);
-    border: 1px solid #2563eb;
-    border-left: 4px solid #38bdf8;
-    border-radius: 12px;
-    padding: 14px;
-    margin: 6px 0 10px 0;
-}
-.ai-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 7px;
-    margin: 10px 0;
-}
-.ai-metric {
-    background: #081020;
-    border: 1px solid #172a4a;
-    border-radius: 8px;
-    padding: 7px 10px;
-}
-.derinlik-kutu {
-    background: #081021;
-    border: 1px solid #1e3a5f;
-    border-radius: 10px;
-    padding: 10px;
-    margin: 8px 0;
-    font-size: 12px;
-}
-.news-row {
-    background: #0d1629;
-    border-bottom: 1px solid #16243d;
-    padding: 9px 10px;
-    border-radius: 8px;
-    margin-bottom: 6px;
-}
+.swipe-main { min-width: 100%; scroll-snap-align: start; padding: 10px 12px; box-sizing: border-box; }
+.swipe-actions { scroll-snap-align: end; display: flex; align-items: stretch; flex-shrink: 0; }
+.sw-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 0 12px; text-decoration: none !important; font-size: 10.5px; font-weight: 800; color: #ffffff !important; gap: 2px; min-width: 56px; }
+.sw-analiz { background: #0284c7; } .sw-alarm { background: #d97706; } .sw-fav { background: #059669; } .sw-del { background: #dc2626; }
+.ticker-alert-bar { background: linear-gradient(90deg, #0b192e 0%, #102a45 50%, #0b192e 100%); border: 1px solid #0284c7; border-radius: 9px; padding: 4px 9px; margin-bottom: 5px; font-size: 11.5px; font-weight: 700; color: #e0f2fe; }
+.hacim-bandi { background: #0b1426; border: 1px solid #1e3a5f; border-radius: 9px; padding: 5px 10px; margin-bottom: 5px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; flex-wrap: wrap; gap: 6px; }
+.vt-logo { width: 34px; height: 34px; border-radius: 50%; object-fit: cover; background: #162542; border: 1px solid #263f6b; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 11.5px; color: #38bdf8; flex-shrink: 0; }
+.badge-up { background: rgba(16, 185, 129, 0.16); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); padding: 2px 7px; border-radius: 6px; font-weight: 800; font-size: 11.5px; }
+.badge-down { background: rgba(239, 68, 68, 0.16); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); padding: 2px 7px; border-radius: 6px; font-weight: 800; font-size: 11.5px; }
+.pill-hacim { background: rgba(16, 185, 129, 0.14); border: 1px solid rgba(16, 185, 129, 0.4); color: #34d399; padding: 2px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 800; display: inline-block; }
+.pill-radar { background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.45); color: #38bdf8; padding: 2px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 800; display: inline-block; }
+.pill-brut { background: rgba(220, 38, 38, 0.25); border: 1px solid #ef4444; color: #fca5a5; padding: 2px 7px; border-radius: 6px; font-size: 10.5px; font-weight: 900; display: inline-block; }
+.pill-pusu { background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.45); color: #fbbf24; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; margin-top: 5px; display: block; }
+.pill-devre { background: rgba(239, 68, 68, 0.22); border: 1px solid #ef4444; color: #fca5a5; padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 900; margin-top: 5px; display: block; }
+.ai-panel { background: linear-gradient(145deg, #0b1528 0%, #0f203d 100%); border: 1px solid #2563eb; border-left: 4px solid #38bdf8; border-radius: 12px; padding: 14px; margin: 6px 0 10px 0; }
+.ai-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin: 10px 0; }
+.ai-metric { background: #081020; border: 1px solid #172a4a; border-radius: 8px; padding: 7px 10px; }
+.derinlik-kutu { background: #081021; border: 1px solid #1e3a5f; border-radius: 10px; padding: 10px; margin: 8px 0; font-size: 12px; }
+.news-row { background: #0d1629; border-bottom: 1px solid #16243d; padding: 9px 10px; border-radius: 8px; margin-bottom: 6px; }
 </style>
 """, unsafe_allow_html=True)
 
 TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
-TV_GLOBAL_URL = "".join(["https://", "scanner.", "tradingview.", "com/global/scan"])
+TV_WEB_URL = "".join(["https://", "tr.tradingview.", "com/"])
+TV_WS_URL = "".join(["wss://", "data.tradingview.", "com/socket.io/websocket"])
 TV_LOGO_BASE = "".join(["https://", "s3-symbol-logo.tradingview.", "com/"])
 RADYO7_HTTPS_MP3 = "".join(["https://", "str.radyotvonline.", "net/radyo7"])
 RADYO7_HTTPS_HLS = "".join(["https://", "moondigitaledge.radyotvonline.", "net/radyo7/playlist.m3u8"])
 HLS_CDN_JS = "".join(["https://", "cdn.jsdelivr.", "net/npm/hls.js@latest"])
-TV_HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+TV_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Origin": "https://tradingview.com",
+    "Referer": "https://tradingview.com",
+}
 
+def tv_cookies_getir():
+    c = {}
+    if TV_SESSION_ID:
+        c["sessionid"] = TV_SESSION_ID
+    if TV_SESSION_SIGN:
+        c["sessionid_sign"] = TV_SESSION_SIGN
+    return c
+
+@st.cache_resource
+def canli_ws_motorunu_baslat():
+    motor = {
+        "canli_veriler": {},
+        "hedef_semboller": {"BIST:XU100", "BIST:XU030", "BIST:XU050", "BIST:XU030D1!", "FX:USDTRY"},
+        "aktif_abonelikler": set(),
+        "auth_token": "unauthorized_user_token",
+    }
+
+    def auth_token_yenile():
+        try:
+            r = requests.get(TV_WEB_URL, headers=TV_HEADERS, cookies=tv_cookies_getir(), timeout=12)
+            m = re.search(r'"auth_token"\s*:\s*"([^"]+)"', r.text)
+            if m:
+                motor["auth_token"] = m.group(1)
+        except Exception:
+            pass
+
+    def ws_paket_uret(fonksiyon, parametreler):
+        icerik = json.dumps({"m": fonksiyon, "p": parametreler}, separators=(",", ":"))
+        return f"~m~{len(icerik)}~m~{icerik}"
+
+    def ws_dongusu():
+        while True:
+            try:
+                auth_token_yenile()
+                qs = "qs_" + "".join(random.choices(string.ascii_lowercase, k=12))
+                ws = websocket.create_connection(
+                    TV_WS_URL,
+                    header=["Origin: https://tradingview.com", "User-Agent: Mozilla/5.0"],
+                    timeout=15,
+                )
+                ws.settimeout(2.0)
+                ws.send(ws_paket_uret("set_auth_token", [motor["auth_token"]]))
+                ws.send(ws_paket_uret("quote_create_session", [qs]))
+                ws.send(ws_paket_uret("quote_set_fields", [qs, "lp", "ch", "chp", "volume", "high_price", "low_price"]))
+                motor["aktif_abonelikler"] = set()
+
+                while True:
+                    yeni_semboller = list(motor["hedef_semboller"] - motor["aktif_abonelikler"])
+                    if yeni_semboller:
+                        ws.send(ws_paket_uret("quote_add_symbols", [qs] + yeni_semboller))
+                        motor["aktif_abonelikler"].update(yeni_semboller)
+                    try:
+                        ham = ws.recv()
+                        if not ham:
+                            break
+                        if ham.startswith("~m~"):
+                            for p in re.split(r"~m~\d+~m~", ham):
+                                if not p:
+                                    continue
+                                if p.startswith("~h~"):
+                                    ws.send(f"~m~{len(p)}~m~{p}")
+                                elif p.startswith("{"):
+                                    veri = json.loads(p)
+                                    if veri.get("m") == "qsd" and len(veri.get("p", [])) >= 2:
+                                        bilgi = veri["p"][1]
+                                        sem = bilgi.get("n")
+                                        v = bilgi.get("v", {})
+                                        if sem and v:
+                                            mevcut = motor["canli_veriler"].get(sem, {})
+                                            mevcut.update(v)
+                                            motor["canli_veriler"][sem] = mevcut
+                    except websocket.WebSocketTimeoutException:
+                        continue
+            except Exception:
+                time.sleep(2)
+
+    threading.Thread(target=ws_dongusu, daemon=True).start()
+    return motor
+
+WS_MOTOR = canli_ws_motorunu_baslat()
+
+def ws_sembol_abone_ol(tam_sembol):
+    WS_MOTOR["hedef_semboller"].add(tam_sembol)
+
+def ws_canli_fiyat_uygula(d_satir):
+    if not d_satir:
+        return d_satir
+    satir = list(d_satir)
+    hk = str(satir[0]).strip().upper()
+    tam_kod = f"BIST:{hk}"
+    ws_sembol_abone_ol(tam_kod)
+    canli = WS_MOTOR["canli_veriler"].get(tam_kod)
+    if canli and canli.get("lp") is not None:
+        satir[1] = float(canli["lp"])
+        if canli.get("chp") is not None:
+            satir[2] = float(canli["chp"])
+        if canli.get("high_price") is not None:
+            satir[4] = float(canli["high_price"])
+        if canli.get("low_price") is not None:
+            satir[5] = float(canli["low_price"])
+        if canli.get("volume") is not None:
+            satir[6] = float(canli["volume"])
+            satir[11] = float(canli["volume"]) * float(satir[1])
+    return satir
 def kalici_hafiza_yukle():
     bugun_str = datetime.now(TR_SAAT).strftime("%Y-%m-%d")
     varsayilan = {
@@ -348,9 +226,6 @@ def kalici_hafiza_kaydet(veri):
             json.dump(veri, f, ensure_ascii=False, indent=2)
     except Exception:
         pass
-
-def tv_cookies_getir():
-    return {"sessionid": TV_SESSION_ID} if TV_SESSION_ID else {}
 
 def tam_tl_formatla(tl_deger):
     if tl_deger is None or tl_deger <= 0:
@@ -482,30 +357,9 @@ def canli_haberler_getir():
             pass
     return piyasa_haber, hisse_haber
 
-@st.cache_data(ttl=300)
-def bb50_yukari_kesiyor_mu(hisse_kodu, canli_fiyat):
-    try:
-        df = yf.download(f"{hisse_kodu}.IS", period="4mo", interval="1d", progress=False)
-        if df.empty or len(df) < 51:
-            return False
-        kapanislar = df["Close"].squeeze().dropna()
-        if len(kapanislar) < 51:
-            return False
-        dun_50 = kapanislar.iloc[-51:-1]
-        dun_kapanis = float(kapanislar.iloc[-2])
-        dun_bb_ust = float(dun_50.mean() + 2 * dun_50.std(ddof=0))
-        bugun_49 = kapanislar.iloc[-50:-1].tolist() + [canli_fiyat]
-        ort_50 = sum(bugun_49) / 50.0
-        var_50 = sum((x - ort_50) ** 2 for x in bugun_49) / 50.0
-        bugun_bb_ust = ort_50 + 2 * (var_50 ** 0.5)
-        return (dun_kapanis <= dun_bb_ust) and (canli_fiyat > bugun_bb_ust)
-    except Exception:
-        return False
-
-@st.cache_data(ttl=5)
-def endeks_ve_kur_getir():
+@st.cache_data(ttl=15)
+def piyasa_hacimleri_getir():
     toplam_bist_tl, ilk30_tl, ilk50_tl = 0.0, 0.0, 0.0
-    cerez = tv_cookies_getir()
     try:
         r_h = requests.post(
             TV_SCAN_URL,
@@ -518,7 +372,7 @@ def endeks_ve_kur_getir():
                 "range": [0, 600],
             },
             headers=TV_HEADERS,
-            cookies=cerez,
+            cookies=tv_cookies_getir(),
             timeout=10,
         )
         if r_h.status_code == 200:
@@ -528,50 +382,46 @@ def endeks_ve_kur_getir():
             ilk50_tl = sum(vals[:50])
     except Exception:
         pass
+    return toplam_bist_tl, ilk30_tl, ilk50_tl
 
+def endeks_ve_kur_getir():
+    toplam_bist_tl, ilk30_tl, ilk50_tl = piyasa_hacimleri_getir()
     veriler = {}
-    try:
-        r = requests.post(
-            TV_SCAN_URL,
-            json={"symbols": {"tickers": ["BIST:XU100", "BIST:XU030", "BIST:XU050", "BIST:XU030D1!"], "query": {"types": []}}, "columns": ["name", "close", "change", "volume"]},
-            headers=TV_HEADERS,
-            cookies=cerez,
-            timeout=10,
-        )
-        if r.status_code == 200:
-            for item in r.json().get("data", []):
-                s = item.get("s", "")
-                d = item.get("d", [])
-                if len(d) >= 4 and d[1] is not None:
-                    f_val = float(d[1])
-                    k_val = float(d[3] or 0.0)
-                    if "XU100" in s:
-                        h_str = kisa_hacim_formatla(toplam_bist_tl)
-                    elif "XU030D1!" in s:
-                        h_str = kisa_hacim_formatla(k_val * f_val * 10) if k_val > 0 else kisa_hacim_formatla(ilk30_tl)
-                    elif "XU030" in s:
-                        h_str = kisa_hacim_formatla(ilk30_tl)
-                    else:
-                        h_str = kisa_hacim_formatla(ilk50_tl)
-                    veriler[s] = {"fiyat": f_val, "degisim": float(d[2] or 0.0), "hacim": h_str}
-    except Exception:
-        pass
+    ws_map = WS_MOTOR["canli_veriler"]
 
-    try:
-        r2 = requests.post(
-            TV_GLOBAL_URL,
-            json={"symbols": {"tickers": ["FX:USDTRY"], "query": {"types": []}}, "columns": ["name", "close", "change"]},
-            headers=TV_HEADERS,
-            cookies=cerez,
-            timeout=10,
-        )
-        if r2.status_code == 200:
-            for item in r2.json().get("data", []):
-                d = item.get("d", [])
-                if len(d) >= 3 and d[1] is not None:
-                    veriler["FX:USDTRY"] = {"fiyat": float(d[1]), "degisim": float(d[2] or 0.0), "hacim": "Serbest Piyasa"}
-    except Exception:
-        pass
+    for kod, h_val in [
+        ("BIST:XU100", kisa_hacim_formatla(toplam_bist_tl)),
+        ("BIST:XU030", kisa_hacim_formatla(ilk30_tl)),
+        ("BIST:XU050", kisa_hacim_formatla(ilk50_tl)),
+        ("BIST:XU030D1!", kisa_hacim_formatla(ilk30_tl)),
+        ("FX:USDTRY", "Serbest Piyasa"),
+    ]:
+        ws_sembol_abone_ol(kod)
+        v = ws_map.get(kod)
+        if v and v.get("lp") is not None:
+            f_val = float(v["lp"])
+            d_val = float(v.get("chp") or 0.0)
+            if kod == "BIST:XU030D1!" and v.get("volume"):
+                h_val = kisa_hacim_formatla(float(v["volume"]) * f_val * 10)
+            veriler[kod] = {"fiyat": f_val, "degisim": d_val, "hacim": h_val}
+
+    if "BIST:XU100" not in veriler:
+        try:
+            r = requests.post(
+                TV_SCAN_URL,
+                json={"symbols": {"tickers": ["BIST:XU100", "BIST:XU030", "BIST:XU050"], "query": {"types": []}}, "columns": ["name", "close", "change"]},
+                headers=TV_HEADERS,
+                cookies=tv_cookies_getir(),
+                timeout=8,
+            )
+            if r.status_code == 200:
+                for item in r.json().get("data", []):
+                    s = item.get("s", "")
+                    d = item.get("d", [])
+                    if s not in veriler and len(d) >= 3 and d[1] is not None:
+                        veriler[s] = {"fiyat": float(d[1]), "degisim": float(d[2] or 0.0), "hacim": kisa_hacim_formatla(toplam_bist_tl)}
+        except Exception:
+            pass
 
     return veriler
 
@@ -581,8 +431,8 @@ KOLON_LISTESI = [
     "MoneyFlow", "RSI", "VWAP", "Value.Traded", "description", "logoid"
 ]
 
-@st.cache_data(ttl=3)
-def tek_hisse_sorgula(sembol):
+@st.cache_data(ttl=10)
+def ham_tek_hisse_cek(sembol):
     temiz = sembol.strip().upper().replace("#", "")
     try:
         r = requests.post(
@@ -600,11 +450,15 @@ def tek_hisse_sorgula(sembol):
         pass
     return None
 
-@st.cache_data(ttl=3)
-def coklu_hisse_sorgula(sembol_listesi):
-    if not sembol_listesi:
+def tek_hisse_sorgula(sembol):
+    ham = ham_tek_hisse_cek(sembol)
+    return ws_canli_fiyat_uygula(ham)
+
+@st.cache_data(ttl=10)
+def ham_coklu_hisse_cek(sembol_tuple):
+    if not sembol_tuple:
         return []
-    tickers = [f"BIST:{s.strip().upper()}" for s in sembol_listesi]
+    tickers = [f"BIST:{s.strip().upper()}" for s in sembol_tuple]
     try:
         r = requests.post(
             TV_SCAN_URL,
@@ -618,6 +472,10 @@ def coklu_hisse_sorgula(sembol_listesi):
     except Exception:
         pass
     return []
+
+def coklu_hisse_sorgula(sembol_listesi):
+    ham_liste = ham_coklu_hisse_cek(tuple(sembol_listesi))
+    return [ws_canli_fiyat_uygula(d) for d in ham_liste]
 
 @st.cache_data(ttl=15)
 def piyasa_liderlerini_getir():
@@ -638,14 +496,14 @@ def piyasa_liderlerini_getir():
         try:
             r = requests.post(TV_SCAN_URL, json=sorgu, headers=TV_HEADERS, cookies=tv_cookies_getir(), timeout=12)
             if r.status_code == 200:
-                return [item["d"] for item in r.json().get("data", []) if len(item.get("d", [])) >= 14]
+                return [ws_canli_fiyat_uygula(item["d"]) for item in r.json().get("data", []) if len(item.get("d", [])) >= 14]
         except Exception:
             pass
         return []
     return liste_cek("change", "desc"), liste_cek("change", "asc"), liste_cek("Value.Traded", "desc")
 
-@st.cache_data(ttl=3)
-def canli_tarama_yap():
+@st.cache_data(ttl=6)
+def ham_tarama_cek():
     tum_veriler, eslesme_sayaci = {}, {}
     cerez = tv_cookies_getir()
     for strateji_adi, filtreler in STRATEJILER.items():
@@ -669,16 +527,19 @@ def canli_tarama_yap():
                 if len(d) < 14 or d[0] is None or d[1] is None:
                     continue
                 hisse = str(d[0]).strip().upper()
-                fiyat = float(d[1])
-                if "1. BALİNA TAKİBİ" in strateji_adi:
-                    if not bb50_yukari_kesiyor_mu(hisse, fiyat):
-                        continue
                 onayli_liste.append(d)
                 eslesme_sayaci[hisse] = eslesme_sayaci.get(hisse, 0) + 1
             tum_veriler[strateji_adi] = onayli_liste
         except Exception:
             tum_veriler[strateji_adi] = []
     return tum_veriler, eslesme_sayaci
+
+def canli_tarama_yap():
+    ham_tum, eslesme = ham_tarama_cek()
+    canli_tum = {}
+    for s_adi, s_liste in ham_tum.items():
+        canli_tum[s_adi] = [ws_canli_fiyat_uygula(d) for d in s_liste]
+    return canli_tum, eslesme
 
 def kapsamli_ai_analizi_uret(fiyat, degisim, rel_hacim, cmf, mfi, rsi, vwap, stop, alici_orani, onay_sayisi=1):
     puan = 50
@@ -760,7 +621,6 @@ def sade_vwma_mum_grafigi_ciz(sembol, zaman_secimi="Günlük", canli_fiyat=None)
             df.columns = [c[0] for c in df.columns]
         df = df.dropna(subset=["Close", "Volume"])
 
-        # Hacim Ağırlıklı Hareketli Ortalama (VWMA 20 - Balina Maliyet Çizgisi) & Bollinger Bantları
         pv = df["Close"] * df["Volume"]
         df["VWMA20"] = pv.rolling(20).sum() / df["Volume"].rolling(20).sum()
         df["SMA20"] = df["Close"].rolling(20).mean()
@@ -770,19 +630,13 @@ def sade_vwma_mum_grafigi_ciz(sembol, zaman_secimi="Günlük", canli_fiyat=None)
         son_fiyat = float(canli_fiyat) if (canli_fiyat and canli_fiyat > 0) else float(df["Close"].iloc[-1])
 
         fig = go.Figure()
-
-        # Fiyat Mumları
         fig.add_trace(go.Candlestick(
             x=df.index, open=df["Open"], high=df["High"], low=df["Low"], close=df["Close"],
             name="Fiyat", increasing_line_color="#10b981", decreasing_line_color="#ef4444",
         ))
-
-        # Hacim Ağırlıklı Hareketli Ortalama (VWMA 20)
         fig.add_trace(go.Scatter(
             x=df.index, y=df["VWMA20"], line=dict(color="#f59e0b", width=2.2), name="🐋 Hacim Ağırlıklı Ort. (VWMA)"
         ))
-
-        # Bollinger Bantları
         fig.add_trace(go.Scatter(
             x=df.index, y=df["BB_UP"], line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot"), name="BB Üst"
         ))
@@ -790,7 +644,6 @@ def sade_vwma_mum_grafigi_ciz(sembol, zaman_secimi="Günlük", canli_fiyat=None)
             x=df.index, y=df["BB_LOW"], line=dict(color="rgba(56,189,248,0.45)", width=1, dash="dot"), name="BB Alt"
         ))
 
-        # Canlı Fiyat Yatay Çizgisi ve Büyük Fiyat Etiketi
         fig.add_hline(
             y=son_fiyat,
             line_dash="dash",
@@ -825,7 +678,6 @@ def sade_vwma_mum_grafigi_ciz(sembol, zaman_secimi="Günlük", canli_fiyat=None)
         return fig
     except Exception:
         return None
-
 if "kalici_veri" not in st.session_state:
     st.session_state.kalici_veri = kalici_hafiza_yukle()
 
@@ -1135,7 +987,6 @@ def canli_pusu_ve_devre_motorunu_islet(tum_veriler, takip_verileri, brut_set):
 
     if degisiklik_var:
         kalici_hafiza_kaydet(hafiza)
-
 @st.fragment(run_every=3)
 def canli_terminal_govdesi():
     simdi_tr = datetime.now(TR_SAAT)
@@ -1298,7 +1149,7 @@ def canli_terminal_govdesi():
         """, unsafe_allow_html=True)
 
     if secilen_sayfa == "📊 Analiz Detay" and st.session_state.get("secili_veri"):
-        sd = st.session_state.secili_veri
+        sd = ws_canli_fiyat_uygula(st.session_state.secili_veri)
         s_hisse = str(sd[0]).strip().upper()
         s_fiyat = float(sd[1] or 0.0)
         s_deg = float(sd[2] or 0.0)
@@ -1499,4 +1350,3 @@ def canli_terminal_govdesi():
             sola_kaydirmali_hisse_satiri_ciz(d, kart_modu="tarama")
 
 canli_terminal_govdesi()
-
