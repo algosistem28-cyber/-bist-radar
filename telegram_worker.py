@@ -17,9 +17,9 @@ PUSU_DUSUS_ORANI = 1.5
 KAR_AL_ORANI = 3.0
 MAX_GUNLUK_TUR = 2
 
-TV_SCAN_URL = "".join(["https://", "scanner.", "tradingview.", "com/turkey/scan"])
-TG_API_BASE = "".join(["https://", "api.telegram.", "org/bot"])
-BRUT_RSS_URL = "".join(["https://", "news.google.", "com/rss/search?q=brut+takas+tedbir+KAP+BIST&hl=tr&gl=TR&ceid=TR:tr"])
+TV_SCAN_URL = "https://tradingview.com"
+TG_API_URL = f"https://telegram.org{TELEGRAM_BOT_TOKEN}/sendMessage"
+BRUT_RSS_URL = "https://google.com"
 TV_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
     "Origin": "https://tradingview.com",
@@ -27,16 +27,15 @@ TV_HEADERS = {
 }
 
 def telegram_mesaj_gonder(metin):
-    url = f"{TG_API_BASE}{TELEGRAM_BOT_TOKEN}/sendMessage"
     try:
         r = requests.post(
-            url,
+            TG_API_URL,
             json={"chat_id": TELEGRAM_CHAT_ID, "text": metin, "parse_mode": "HTML"},
             timeout=10,
         )
-        return r.status_code == 200
-    except Exception:
-        return False
+        return r.status_code == 200, r.text
+    except Exception as e:
+        return False, str(e)
 
 def brut_takas_listesi_getir():
     brut_set = set()
@@ -176,10 +175,12 @@ def tarama_ve_alarm_dongusu():
 class SaglikKontrolHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if "/test" in self.path:
-            basarili = telegram_mesaj_gonder("✅ <b>TEST BAŞARILI!</b> Telegram robotunuz 7/24 aktif ve sorunsuz çalışıyor.")
+            basarili, detay = telegram_mesaj_gonder("✅ <b>TEST BAŞARILI!</b> sistem2028bot 7/24 aktif.")
             self.send_response(200)
+            self.send_header("Content-type", "text/plain; charset=utf-8")
             self.end_headers()
-            self.wfile.write(b"Telegram Test Mesaji Gonderildi!" if basarili else b"Telegram Hatasi")
+            sonuc = f"BASARILI: {detay}" if basarili else f"HATA DETAYI: {detay}"
+            self.wfile.write(sonuc.encode("utf-8"))
             return
         self.send_response(200)
         self.end_headers()
