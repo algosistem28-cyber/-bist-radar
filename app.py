@@ -15,8 +15,9 @@ import websocket
 import yfinance as yf
 from ayarlar import STRATEJILER, TR_SAAT
 
-TV_SESSION_ID = "ixhkuu86ag3cifm1ifdlo8qbgbd5anvn"
-TV_SESSION_SIGN = "v3:JEInMCJI0/C2tfiSK1Hx0DHDGU5nsv91sKcwD7tZgjU="
+TV_SESSION_ID = ""
+TV_SESSION_SIGN = ""
+
 PUSU_DUSUS_ORANI = 1.5
 KAR_AL_ORANI = 3.0
 MAX_GUNLUK_TUR = 2
